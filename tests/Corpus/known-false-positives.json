@@ -1,0 +1,8 @@
+[
+  {"input": "SELECT * FROM a UNION SELECT id, name FROM b", "rules": ["SQL-001"], "why": "SQL code is what it looks like"},
+  {"input": "import x from \"../../lib/x\"", "rules": ["PATH-001"], "why": "source code with relative imports"},
+  {"input": "Read the raw body from php://input", "rules": ["PHP-002"], "why": "text about PHP"},
+  {"input": "price <= 10 && stock >= 2", "rules": ["XSS-001"], "why": "anti-xss reads the comparison as a tag"},
+  {"input": "php.net documentation: file_get_contents()", "rules": ["XSS-001"], "why": "anti-xss also removes PHP function calls"},
+  {"input": "<iframe src=\"https://video.example.com/embed/1\"></iframe>", "rules": ["XSS-001"], "why": "wanted HTML in editors"}
+]

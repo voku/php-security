@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+namespace voku\PhpSecurity\Detection;
+
+/**
+ * Skips rules for specific fields, e.g. SQL-001 for a "search" field of a SQL documentation page.
+ */
+final readonly class Exclusion
+{
+    /**
+     * @param list<string>           $segments
+     * @param list<non-empty-string> $ruleIds  empty = all rules
+     */
+    private function __construct(
+        private array $segments,
+        private array $ruleIds,
+        private ?InputSource $source,
+    ) {
+    }
+
+    /**
+     * @param string                 $path    dot separated: "comment", "items.*.html" ("*" = one level, trailing "**" = everything below)
+     * @param list<non-empty-string> $ruleIds empty = all rules
+     */
+    public static function field(string $path, array $ruleIds = [], ?InputSource $source = null): self
+    {
+        if ($path === '') {
+            throw new \InvalidArgumentException('The field path must not be empty.');
+        }
+
+        return new self(\explode('.', $path), $ruleIds, $source);
+    }
+
+    /**
+     * @param list<non-empty-string> $ruleIds
+     */
+    public static function rules(array $ruleIds, ?InputSource $source = null): self
+    {
+        if ($ruleIds === []) {
+            throw new \InvalidArgumentException('At least one rule ID is needed.');
+        }
+
+        return new self(['**'], $ruleIds, $source);
+    }
+
+    /**
+     * Keys are only skipped by {@see rules()}: they are chosen by the client, not by your form.
+     */
+    public function applies(string $ruleId, InputLocation $location): bool
+    {
+        if ($this->source !== null && $this->source !== $location->source) {
+            return false;
+        }
+
+        if ($this->ruleIds !== [] && !\in_array($ruleId, $this->ruleIds, true)) {
+            return false;
+        }
+
+        if ($this->segments === ['**']) {
+            return true;
+        }
+
+        return !$location->isKey && $this->matchesPath($location->path);
+    }
+
+    /**
+     * @param list<int|string> $path
+     */
+    private function matchesPath(array $path): bool
+    {
+        foreach ($this->segments as $i => $segment) {
+            if ($segment === '**') {
+                return true;
+            }
+            if (!\array_key_exists($i, $path)) {
+                return false;
+            }
+            // compare segment by segment, so that a key "a.b" cannot pretend to be a path
+            if ($segment !== '*' && $segment !== (string) $path[$i]) {
+                return false;
+            }
+        }
+
+        return \count($this->segments) === \count($path);
+    }
+}
