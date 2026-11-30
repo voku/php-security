@@ -8,4 +8,4 @@ Please include a summary of the change and which issue is fixed. Include relevan
 - [ ] Ran `composer ci` locally and verified all checks pass (PHPUnit + PHPStan level max).
 - [ ] Ran `composer audit` to verify zero vulnerabilities.
 - [ ] Kept strict typing (`declare(strict_types=1);`).
-- [ ] No malicious / dangerous demo payloads that could trip local security guards or endpoint protection (e.g. CrowdStrike).
+- [ ] No executable demo payloads or network probes that could disrupt local security tools.

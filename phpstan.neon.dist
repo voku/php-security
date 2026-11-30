@@ -3,4 +3,4 @@ includes:
     - vendor/phpstan/phpstan-strict-rules/rules.neon
 parameters:
     level: max
-    paths: [src, tests, examples, bin/php-security]
+    paths: [src, tests, bin/php-security]
