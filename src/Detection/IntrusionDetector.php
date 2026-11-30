@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace voku\PhpSecurity\Detection;
 
 use voku\PhpSecurity\Detection\Rule\BidiControlRule;
+use voku\PhpSecurity\Detection\Rule\CommandInjectionRule;
 use voku\PhpSecurity\Detection\Rule\ControlCharacterRule;
 use voku\PhpSecurity\Detection\Rule\InvalidUtf8Rule;
 use voku\PhpSecurity\Detection\Rule\NullByteRule;
 use voku\PhpSecurity\Detection\Rule\PathTraversalRule;
 use voku\PhpSecurity\Detection\Rule\SerializedObjectRule;
 use voku\PhpSecurity\Detection\Rule\SqlInjectionRule;
+use voku\PhpSecurity\Detection\Rule\SsrfRule;
 use voku\PhpSecurity\Detection\Rule\StreamWrapperRule;
+use voku\PhpSecurity\Detection\Rule\TemplateInjectionRule;
 use voku\PhpSecurity\Detection\Rule\XssRule;
 use voku\PhpSecurity\Request\RequestInput;
+use voku\PhpSecurity\SecurityLevel;
 
 /**
  * Inspects input without changing, logging or blocking anything.
@@ -37,6 +41,14 @@ final readonly class IntrusionDetector
         if ($rules === []) {
             throw new \InvalidArgumentException('A detector without rules would report everything as clean.');
         }
+        $ids = [];
+        foreach ($rules as $rule) {
+            $id = $rule->id();
+            if (isset($ids[$id])) {
+                throw new \InvalidArgumentException('Rule IDs must be unique.');
+            }
+            $ids[$id] = true;
+        }
     }
 
     /**
@@ -44,16 +56,41 @@ final readonly class IntrusionDetector
      */
     public static function defaults(array $exclusions = [], InspectionLimits $limits = new InspectionLimits()): self
     {
-        $rules = self::defaultRules();
+        return self::fromRules(self::defaultRules(), $exclusions, $limits);
+    }
 
+    /**
+     * @param list<Exclusion> $exclusions added to the default exclusion of password fields
+     */
+    public static function forLevel(
+        SecurityLevel $level,
+        array $exclusions = [],
+        InspectionLimits $limits = new InspectionLimits(),
+    ): self {
+        return self::fromRules($level->rules(), $exclusions, $limits);
+    }
+
+    /**
+     * Builds a detector from custom or preset rules while keeping default password-field heuristic exclusions.
+     *
+     * @param non-empty-list<Rule> $rules
+     * @param list<Exclusion>      $exclusions
+     */
+    public static function fromRules(
+        array $rules,
+        array $exclusions = [],
+        InspectionLimits $limits = new InspectionLimits(),
+    ): self {
         $heuristicIds = [];
         foreach ($rules as $rule) {
             if ($rule->confidence() === Confidence::Heuristic) {
                 $heuristicIds[] = $rule->id();
             }
         }
-        foreach (self::PASSWORD_FIELDS as $field) {
-            $exclusions[] = Exclusion::field($field, $heuristicIds, InputSource::Body);
+        if ($heuristicIds !== []) {
+            foreach (self::PASSWORD_FIELDS as $field) {
+                $exclusions[] = Exclusion::field($field, $heuristicIds, InputSource::Body);
+            }
         }
 
         return new self($rules, $exclusions, $limits);
@@ -74,6 +111,9 @@ final readonly class IntrusionDetector
             new PathTraversalRule(),
             new SerializedObjectRule(),
             new StreamWrapperRule(),
+            new CommandInjectionRule(),
+            new SsrfRule(),
+            new TemplateInjectionRule(),
         ];
     }
 

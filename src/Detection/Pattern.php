@@ -16,7 +16,7 @@ final class Pattern
      */
     public static function matches(string $pattern, string $subject): bool
     {
-        $result = \preg_match($pattern, $subject);
+        $result = @\preg_match($pattern, $subject);
         if ($result === false) {
             throw new PatternFailed('Pattern could not be evaluated: ' . \preg_last_error_msg());
         }
@@ -29,7 +29,7 @@ final class Pattern
      */
     public static function replace(string $pattern, string $replacement, string $subject): string
     {
-        $result = \preg_replace($pattern, $replacement, $subject);
+        $result = @\preg_replace($pattern, $replacement, $subject);
         if ($result === null) {
             throw new PatternFailed('Pattern could not be evaluated: ' . \preg_last_error_msg());
         }

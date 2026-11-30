@@ -97,6 +97,31 @@ final class GuardAndSanitizerTest extends TestCase
         self::assertSame($expected, PathGuard::resolveInside($base, 'sub/file.txt'));
         self::assertSame($expected, PathGuard::resolveInside($base, 'sub/../sub/file.txt'));
         self::assertSame($expected, PathGuard::resolveInside($base, '/sub/file.txt'));
+        self::assertSame(\realpath($base), PathGuard::resolveInside($base, '.'));
+    }
+
+    public function testPathGuardThrowsWhenBaseDirectoryDoesNotExist(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('The base directory does not exist.');
+
+        PathGuard::resolveInside($this->directory . '/nonexistent-directory', 'file.txt');
+    }
+
+    public function testPathGuardThrowsWhenPathIsEmpty(): void
+    {
+        $this->expectException(GuardViolation::class);
+        $this->expectExceptionMessage('The path is empty.');
+
+        PathGuard::resolveInside($this->directory . '/app', '');
+    }
+
+    public function testPathGuardThrowsWhenPathIsOutsideBase(): void
+    {
+        $this->expectException(GuardViolation::class);
+        $this->expectExceptionMessage('The path is outside of the base directory.');
+
+        PathGuard::resolveInside($this->directory . '/app', '../app-secret/file.txt');
     }
 
     #[DataProvider('provideBadPaths')]
@@ -136,6 +161,10 @@ final class GuardAndSanitizerTest extends TestCase
 
         self::assertSame($html, $sanitizer->sanitize($html)->value);
         self::assertNotSame($html, (new XssSanitizer())->sanitize($html)->value);
+
+        $sanitizerDynamic = new XssSanitizer();
+        $sanitizerDynamic->removeEvilAttributes(['style']);
+        self::assertSame($html, $sanitizerDynamic->sanitize($html)->value);
     }
 
     public function testInvisibleCharacters(): void
@@ -150,4 +179,22 @@ final class GuardAndSanitizerTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $sanitizer->sanitize("\xFF");
     }
+    public function testXssSanitizerUsesFreshStateForEachInput(): void
+    {
+        $sanitizer = new XssSanitizer();
+        self::assertFalse($sanitizer->isXssFound());
+        self::assertTrue($sanitizer->sanitize('<script>example</script>')->wasModified);
+        self::assertTrue($sanitizer->isXssFound());
+        self::assertFalse($sanitizer->sanitize('ordinary text')->wasModified);
+        self::assertFalse($sanitizer->isXssFound());
+    }
+
+    public function testXssSanitizerAppliesAllowedAttributesToCustomFactory(): void
+    {
+        $sanitizer = new XssSanitizer(static fn (): AntiXSS => new AntiXSS());
+        $sanitizer->removeEvilAttributes(['style']);
+
+        self::assertStringContainsString('style="color:red"', $sanitizer->sanitize('<p style="color:red">Text</p>')->value);
+    }
+
 }

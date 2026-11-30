@@ -97,6 +97,14 @@ final class RequestAndPolicyTest extends TestCase
         self::assertFalse(RequestInput::fromGlobals(['a' => 'b'])->hasUnparsedBody);
 
         $_SERVER['CONTENT_TYPE'] = 'multipart/form-data; boundary=x';
+        self::assertTrue(RequestInput::fromGlobals()->hasUnparsedBody);
+        $_FILES = ['upload' => ['name' => 'file.txt']];
+        self::assertFalse(RequestInput::fromGlobals()->hasUnparsedBody);
+        $_FILES = [];
+
+        $_SERVER['CONTENT_TYPE'] = 'application/x-www-form-urlencoded; charset=UTF-8';
+        self::assertTrue(RequestInput::fromGlobals()->hasUnparsedBody);
+        $_POST = ['a' => 'b'];
         self::assertFalse(RequestInput::fromGlobals()->hasUnparsedBody);
     }
 
@@ -123,6 +131,34 @@ final class RequestAndPolicyTest extends TestCase
         self::assertSame(Decision::Block, $policy->decide($incomplete));
         self::assertSame(Decision::Block, $policy->decide($failed));
         self::assertSame(Decision::Report, Policy::enforce(blockIncomplete: false)->decide($incomplete));
+    }
+
+    #[DataProvider('provideInvalidThresholds')]
+    public function testPolicyEnforceThrowsOnInvalidThreshold(int $threshold): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The threshold must be positive.');
+
+        Policy::enforce(threshold: $threshold);
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function provideInvalidThresholds(): iterable
+    {
+        yield 'zero' => [0];
+        yield 'negative' => [-1];
+    }
+
+    public function testPolicyEnforceWithCustomAlwaysBlockRuleIds(): void
+    {
+        $detector = IntrusionDetector::defaults();
+        $policy = Policy::enforce(threshold: 50, alwaysBlockRuleIds: ['XSS-001']);
+
+        // Score 4 is below threshold 50, but rule is in alwaysBlockRuleIds
+        $result = $detector->inspect('<script>alert(1)</script>');
+        self::assertSame(Decision::Block, $policy->decide($result));
     }
 
     public function testMiddlewarePassesTheUnchangedInput(): void
@@ -173,6 +209,16 @@ final class RequestAndPolicyTest extends TestCase
         self::assertInstanceOf(SecurityReport::class, $blockHandler->request->getAttribute(SecurityReport::class));
     }
 
+    public function testUnknownPsrStreamSizeIsIncompleteWithoutParsedBody(): void
+    {
+        $body = self::createStub(\Psr\Http\Message\StreamInterface::class);
+        $body->method('getSize')->willReturn(null);
+        $request = (new ServerRequest('POST', 'https://example.test/'))->withBody($body);
+        self::assertTrue(RequestInput::fromPsr7($request)->hasUnparsedBody);
+        self::assertFalse(RequestInput::fromPsr7($request->withParsedBody(['field' => 'value']))->hasUnparsedBody);
+        self::assertTrue(RequestInput::fromPsr7($request->withHeader('Content-Length', '0'))->hasUnparsedBody);
+    }
+
     private function enforcingMonitor(): SecurityMonitor
     {
         return new SecurityMonitor(IntrusionDetector::defaults(), Policy::enforce());
@@ -194,4 +240,6 @@ final class RecordingHandler implements RequestHandlerInterface
 
         return (new Psr17Factory())->createResponse();
     }
+
+
 }

@@ -37,9 +37,15 @@ final class StreamWrapperRule implements Rule
     #[\Override]
     public function matches(string $value): bool
     {
-        return Pattern::matches(
-            '~(?<![a-z0-9+.-])(?:(?:phar|expect|glob|zip|ogg|rar|ssh2(?:\.[a-z]+)?|compress\.(?:zlib|bzip2|zstd))://|php://(?:filter|input|fd|memory|temp)|data://[a-z]+/)~i',
-            $value,
-        );
+        foreach (\array_unique([$value, \rawurldecode($value)]) as $candidate) {
+            if (Pattern::matches(
+                '~(?<![a-z0-9+.-])(?:(?:phar|expect|glob|zip|ogg|rar|ssh2(?:\.[a-z]+)?|compress\.(?:zlib|bzip2|zstd))://|php://(?:filter|input|fd|memory|temp)|data://[a-z]+/)~i',
+                $candidate,
+            )) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

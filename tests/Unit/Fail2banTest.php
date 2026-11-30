@@ -78,6 +78,38 @@ final class Fail2banTest extends TestCase
         (new FileLineWriter($this->directory . '/link.log'))->write('x');
     }
 
+    public function testFileLineWriterPathValidation(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The log path must be absolute.');
+
+        new FileLineWriter('relative/path.log');
+    }
+
+    public function testFileLineWriterNullByteInPathIsRejected(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The log path must be absolute.');
+
+        new FileLineWriter($this->directory . "/file.log\0");
+    }
+
+    public function testFileLineWriterCarriageReturnIsRejected(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('A log line must not contain line breaks.');
+
+        (new FileLineWriter($this->directory . '/f.log'))->write("a\rb");
+    }
+
+    public function testFileLineWriterWritesValidLine(): void
+    {
+        $writer = new FileLineWriter($this->directory . '/f.log');
+        $writer->write('single-line-payload');
+
+        self::assertSame("single-line-payload\n", \file_get_contents($this->directory . '/f.log'));
+    }
+
     public function testLineBreaksAreRejected(): void
     {
         $this->expectException(\InvalidArgumentException::class);
@@ -163,6 +195,18 @@ final class Fail2banTest extends TestCase
         }
     }
 
+    public function testConfigGeneratorRefusesToWriteOverDirectory(): void
+    {
+        $dir = $this->directory . '/out-dir';
+        \mkdir($dir, 0700);
+        \mkdir($dir . '/INSTALL.md', 0700);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Refusing to write through a symlink or over a directory:');
+
+        (new ConfigGenerator(new JailConfig()))->writeTo($dir);
+    }
+
     public function testServerCheck(): void
     {
         $log = $this->directory . '/log/f.log';
@@ -181,6 +225,41 @@ final class Fail2banTest extends TestCase
         \file_put_contents($this->directory . '/etc/jail.d/php-security-auth.local', "[php-security-auth]\nenabled = false\n");
         \chmod($this->directory . '/log', 0777);
         self::assertSame(['PASS', 'FAIL', 'FAIL', 'WARN', 'FAIL'], self::statuses($check));
+    }
+
+    public function testServerCheckSymlinkLog(): void
+    {
+        $target = $this->directory . '/real.log';
+        \touch($target);
+        $link = $this->directory . '/symlink.log';
+        \symlink($target, $link);
+
+        $config = new JailConfig(logPath: $link);
+        $check = new ServerCheck($config, $this->directory . '/etc');
+        $results = $check->run();
+
+        self::assertSame('FAIL', $results[0]->status->value);
+        self::assertStringContainsString('is a symlink', $results[0]->message);
+    }
+
+    public function testServerCheckUnreadableFilter(): void
+    {
+        $log = $this->directory . '/log/f.log';
+        $config = new JailConfig(logPath: $log);
+        $etc = $this->directory . '/etc';
+        (new ConfigGenerator($config))->writeTo($etc);
+
+        $filterPath = $etc . '/filter.d/php-security-auth.conf';
+        \chmod($filterPath, 0000);
+
+        if (@\file_get_contents($filterPath) === false) {
+            $check = new ServerCheck($config, $etc);
+            $results = $check->run();
+            self::assertSame('UNKNOWN', $results[2]->status->value);
+            self::assertStringContainsString('not readable', $results[2]->message);
+        }
+
+        \chmod($filterPath, 0644);
     }
 
     /**
@@ -213,6 +292,9 @@ final class Fail2banTest extends TestCase
         yield 'print' => [0, 'maxretry = 3', ['fail2ban:generate', '--print', '--max-retry=3']];
         yield 'print events' => [0, 'event=(?:auth_failure|abuse)', ['fail2ban:generate', '--print', '--events=auth_failure,abuse']];
         yield 'check' => [1, 'FAIL', ['fail2ban:check', '--log-path=/nonexistent/f.log', '--fail2ban-dir=/nonexistent']];
+        yield 'benchmark default' => [0, 'Benchmark complete:', ['ids:benchmark']];
+        yield 'benchmark with iterations' => [0, 'Benchmark complete: 16 inspections', ['ids:benchmark', '--iterations=2']];
+        yield 'benchmark invalid iterations' => [2, 'must be a positive integer', ['ids:benchmark', '--iterations=0']];
     }
 
     public function testCliWritesFilesOnce(): void

@@ -37,6 +37,12 @@ final class SerializedObjectRule implements Rule
     #[\Override]
     public function matches(string $value): bool
     {
-        return Pattern::matches('/(?:^|[;{\s"\'])[OC]:\+?\d{1,6}:"[^"]{1,255}":\+?\d{1,9}:\{/', $value);
+        foreach (\array_unique([$value, \rawurldecode($value)]) as $candidate) {
+            if (Pattern::matches('/(?:^|[;{\s"\'])[OC]:\+?\d{1,6}:"[^"]{1,255}":\+?\d{1,9}:\{/', $candidate)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

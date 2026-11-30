@@ -95,8 +95,23 @@ final class NetworkTest extends TestCase
 
     public function testAddressesAreCanonical(): void
     {
-        self::assertSame('2001:db8::1', IpAddress::tryParse('2001:0DB8:0:0::1')?->value);
-        self::assertSame('192.0.2.1', (string) IpAddress::tryParse('::ffff:192.0.2.1'));
+        $ipv6 = IpAddress::tryParse('2001:0DB8:0:0::1');
+        self::assertNotNull($ipv6);
+        self::assertSame('2001:db8::1', $ipv6->value);
+        self::assertSame('2001:db8::1', $ipv6->__toString());
+
+        $mapped = IpAddress::tryParse('::ffff:192.0.2.1');
+        self::assertNotNull($mapped);
+        self::assertSame('192.0.2.1', (string) $mapped);
+        self::assertSame('192.0.2.1', $mapped->__toString());
+
+        $range = IpRange::parse('192.0.2.0/24');
+        self::assertSame('192.0.2.0/24', (string) $range);
+        self::assertSame('192.0.2.0/24', $range->__toString());
+
+        $singleIpRange = IpRange::parse('192.0.2.1');
+        self::assertSame('192.0.2.1', (string) $singleIpRange);
+
         foreach (['', '192.0.2.999', '192.0.2.1 ', "192.0.2.1\n", 'fe80::1%eth0', '0x7f.1', 'localhost', '192.0.2.1/32'] as $ip) {
             self::assertNull(IpAddress::tryParse($ip), $ip);
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace voku\PhpSecurity\Cli;
 
+use voku\PhpSecurity\Detection\IntrusionDetector;
 use voku\PhpSecurity\Integration\Fail2ban\CheckStatus;
 use voku\PhpSecurity\Integration\Fail2ban\ConfigGenerator;
 use voku\PhpSecurity\Integration\Fail2ban\Fail2banEvent;
@@ -14,11 +15,13 @@ final readonly class Application
 {
     private const string HELP = <<<'TXT'
         Usage:
+          php-security ids:benchmark [--iterations=N]                           benchmark inspection engine throughput
           php-security fail2ban:generate --output-dir=DIR [--force] [options]   write config files and INSTALL.md
           php-security fail2ban:generate --print [options]                      print them instead
           php-security fail2ban:check [options]                                 compare this server (read-only)
 
         Options:
+          --iterations=N         number of benchmark iterations (50)
           --name=NAME            jail and filter name (php-security-auth)
           --log-path=PATH        (/var/log/php-security/fail2ban.log)
           --log-owner=USER       user of the PHP process (www-data)
@@ -62,6 +65,7 @@ final readonly class Application
 
         try {
             return match ($command) {
+                'ids:benchmark' => $this->benchmark($this->parse($arguments, ['iterations'])),
                 'fail2ban:generate' => $this->generate($this->parse($arguments, ['output-dir', 'force', 'print'])),
                 'fail2ban:check' => $this->check($this->parse($arguments, ['fail2ban-dir'])),
                 'help', '--help', '-h' => $this->help(),
@@ -76,6 +80,50 @@ final readonly class Application
 
             return 1;
         }
+    }
+
+    /**
+     * @param array<string, string> $options
+     */
+    private function benchmark(array $options): int
+    {
+        $iterations = isset($options['iterations']) ? (int) $options['iterations'] : 50;
+        if ($iterations < 1) {
+            throw new \InvalidArgumentException('--iterations must be a positive integer.');
+        }
+
+        $detector = IntrusionDetector::defaults();
+        $payloads = [
+            '<script>alert(1)</script>',
+            '1 UNION SELECT 1,2,3',
+            '../../../etc/passwd',
+            'Hello world this is a safe string for search',
+            'O:8:"stdClass":0:{}',
+            '; cat /etc/passwd',
+            'http://169.254.169.254/latest/meta-data/',
+            '{{7*7}}',
+        ];
+
+        $start = \hrtime(true);
+        $count = 0;
+        for ($i = 0; $i < $iterations; ++$i) {
+            foreach ($payloads as $p) {
+                $detector->inspect($p);
+                ++$count;
+            }
+        }
+        $elapsedSec = (\hrtime(true) - $start) / 1e9;
+        $opsPerSec = $elapsedSec > 0 ? (int) ($count / $elapsedSec) : $count;
+
+        \fwrite($this->stdout, \sprintf(
+            "Benchmark complete: %d inspections in %.3fs (~%d ops/sec, memory: %.2fMB)\n",
+            $count,
+            $elapsedSec,
+            $opsPerSec,
+            \memory_get_peak_usage(true) / (1024 * 1024),
+        ));
+
+        return 0;
     }
 
     private function help(): int

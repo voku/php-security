@@ -26,13 +26,15 @@ final readonly class SecurityMiddleware implements MiddlewareInterface
     private ?\Closure $contextFactory;
 
     /**
-     * @param ResponseFactoryInterface|RequestHandlerInterface               $onBlock        factory = empty 403 response, or your own handler
-     * @param (\Closure(ServerRequestInterface): ReportContext)|null        $contextFactory values for the reports
+     * @param ResponseFactoryInterface|RequestHandlerInterface        $onBlock        factory = empty 403 response, or your own handler
+     * @param (\Closure(ServerRequestInterface): ReportContext)|null $contextFactory values for the reports
+     * @param SecurityHeaders|null                                   $headers        optional response security headers
      */
     public function __construct(
         private SecurityMonitor $monitor,
         private ResponseFactoryInterface|RequestHandlerInterface $onBlock,
         ?\Closure $contextFactory = null,
+        private ?SecurityHeaders $headers = null,
     ) {
         $this->contextFactory = $contextFactory;
     }
@@ -45,14 +47,21 @@ final readonly class SecurityMiddleware implements MiddlewareInterface
         $request = $request->withAttribute(SecurityReport::class, $report);
 
         if (!$report->isBlocked()) {
-            return $handler->handle($request);
+            return $this->withHeaders($handler->handle($request));
         }
 
         if ($this->onBlock instanceof RequestHandlerInterface) {
-            return $this->onBlock->handle($request);
+            return $this->withHeaders($this->onBlock->handle($request));
         }
 
         // no details: they would only help to tune the payload
-        return $this->onBlock->createResponse(403)->withHeader('Cache-Control', 'no-store');
+        return $this->withHeaders(
+            $this->onBlock->createResponse(403)->withHeader('Cache-Control', 'no-store'),
+        );
+    }
+
+    private function withHeaders(ResponseInterface $response): ResponseInterface
+    {
+        return $this->headers !== null ? $this->headers->applyToPsr7($response) : $response;
     }
 }

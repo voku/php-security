@@ -16,11 +16,28 @@
 | `PATH-001`    | path traversal indicators                   | high (4)         | heuristic     |
 | `PHP-001`     | serialized PHP objects                      | high (4)         | heuristic     |
 | `PHP-002`     | dangerous stream wrappers (`phar://`, ...)  | medium (3)       | heuristic     |
+| `CMD-001`     | shell command injection / RCE               | critical (5)     | heuristic     |
+| `SSRF-001`    | cloud metadata IPs and dangerous schemes    | high (4)         | deterministic |
+| `SSTI-001`    | server-side template injection probes       | high (4)         | heuristic     |
 
 *Deterministic* means that the property is a fact, not that it was an attack. The severity weights are a starting point and
 not calibrated with real traffic. Every rule counts once per inspection.
 
-There are no rules for command or template injection. `;`, `|`, `{{` and `$()` are too common in normal text.
+## Progressive Security Levels
+
+Similar to PHPStan (`0..max`), [`SecurityLevel`](../src/SecurityLevel.php) offers an observe-only starting point and increasingly strict enforcement. Evaluate real traffic before enabling blocking:
+
+| Level | Name | Behavior |
+|-------|------|----------|
+| `0` | `Observe` | Runs balanced detection rules, **never blocks** (`Decision::Report` only) |
+| `1` | `Basic` | Deterministic criticals + low-false-positive core rules (`INPUT-001`, `SSRF-001`, `SQL-001`, `PATH-001`, `PHP-001`), threshold `8`, `blockIncomplete: false` |
+| `2` | `Standard` | Balanced out-of-the-box web default (`+ XSS-001`, `CMD-001`, `PHP-002`), threshold `8`, `blockIncomplete: false` |
+| `3` | `Strict` | All 12 rules, threshold `4` (blocks single High findings), `blockIncomplete: true` |
+| `4` | `Max` | All 12 rules, threshold `2` (blocks even Low severity anomalies), `blockIncomplete: true` |
+
+Framework presets exclude rules by field name across the application, not by route or authorization. Review these exclusions carefully; use narrowly scoped rules or application-specific integration when possible.
+
+Use [`SecurityProfile`](../src/SecurityProfile.php) to step up levels or test new rules in **report-only mode** (`withAddedRules([...], reportOnly: true)`) before enforcing them.
 
 ## "No findings" is not "clean"
 

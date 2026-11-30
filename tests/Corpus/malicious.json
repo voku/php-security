@@ -39,5 +39,17 @@
   {"input": "a:1:{i:0;O:14:\"Example\\Gadget\":1:{s:1:\"x\";i:1;}}", "rules": ["PHP-001"]},
   {"input": "phar:///tmp/upload.jpg/x", "rules": ["PHP-002"]},
   {"input": "php://filter/convert.base64-encode/resource=index.php", "rules": ["PHP-002"]},
-  {"input": "expect://id", "rules": ["PHP-002"]}
+  {"input": "expect://id", "rules": ["PHP-002"]},
+  {"input": "; cat /etc/passwd", "rules": ["CMD-001"]},
+  {"input": "| whoami", "rules": ["CMD-001"]},
+  {"input": "$(id)", "rules": ["CMD-001"]},
+  {"input": "`whoami`", "rules": ["CMD-001"]},
+  {"input": "powershell -enc aWQ=", "rules": ["CMD-001"]},
+  {"input": "http://169.254.169.254/latest/meta-data/", "rules": ["SSRF-001"]},
+  {"input": "http://metadata.google.internal/computeMetadata/v1/", "rules": ["SSRF-001"]},
+  {"input": "gopher://127.0.0.1:6379/_flushall", "rules": ["SSRF-001"]},
+  {"input": "{{7*7}}", "rules": ["SSTI-001"]},
+  {"input": "{{_self.env}}", "rules": ["SSTI-001"]},
+  {"input": "${7*7}", "rules": ["SSTI-001"]},
+  {"input": "{php}phpinfo();{/php}", "rules": ["SSTI-001"]}
 ]

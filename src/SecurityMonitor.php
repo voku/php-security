@@ -6,6 +6,7 @@ namespace voku\PhpSecurity;
 
 use voku\PhpSecurity\Detection\InspectionResult;
 use voku\PhpSecurity\Detection\IntrusionDetector;
+use voku\PhpSecurity\Policy\ContextAwareDecisionPolicy;
 use voku\PhpSecurity\Policy\Decision;
 use voku\PhpSecurity\Policy\DecisionPolicy;
 use voku\PhpSecurity\Policy\Policy;
@@ -55,7 +56,11 @@ final readonly class SecurityMonitor
      */
     public function handle(InspectionResult $result, ReportContext $context = new ReportContext()): SecurityReport
     {
-        $report = SecurityReport::create($result, $this->policy->decide($result), $context);
+        $decision = $this->policy instanceof ContextAwareDecisionPolicy
+            ? $this->policy->decideWithContext($result, $context)
+            : $this->policy->decide($result);
+
+        $report = SecurityReport::create($result, $decision, $context);
 
         if ($report->decision !== Decision::Allow) {
             foreach ($this->reporters as $reporter) {

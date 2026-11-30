@@ -41,6 +41,9 @@ final readonly class RequestInput
         $uri = $_SERVER['REQUEST_URI'] ?? '';
         $contentLength = $_SERVER['CONTENT_LENGTH'] ?? 0;
         $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
+        $transferEncoding = $_SERVER['HTTP_TRANSFER_ENCODING'] ?? '';
+        $hasBody = (\is_numeric($contentLength) && (int) $contentLength > 0)
+            || (\is_string($transferEncoding) && \str_contains(\strtolower($transferEncoding), 'chunked'));
 
         $fileNames = [];
         foreach ($_FILES as $field => $file) {
@@ -60,9 +63,47 @@ final readonly class RequestInput
             ],
             $parsedBody === null
                 && $_POST === []
-                && \is_numeric($contentLength) && (int) $contentLength > 0
-                && !self::isFormContentType(\is_string($contentType) ? $contentType : ''),
+                && $hasBody
+                && (!self::isFormContentType(\is_string($contentType) ? $contentType : '') || $_FILES === []),
         );
+    }
+
+    /**
+     * Convenience wrapper for global requests that also inspects JSON request bodies (e.g. REST APIs / webhooks)
+     * without flagging valid JSON payloads as unparsed bodies.
+     */
+    public static function fromGlobalsWithJsonFallback(?string $rawBody = null, int $maxJsonBytes = 524_288): self
+    {
+        if ($maxJsonBytes < 1 || $maxJsonBytes === \PHP_INT_MAX) {
+            throw new \InvalidArgumentException('The JSON body limit must be positive and below PHP_INT_MAX.');
+        }
+
+        $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
+        if ($_POST !== [] || !\is_string($contentType) || !self::isJsonContentType($contentType)) {
+            return self::fromGlobals();
+        }
+
+        $contentLength = $_SERVER['CONTENT_LENGTH'] ?? null;
+        if (\is_numeric($contentLength) && (int) $contentLength > $maxJsonBytes) {
+            $input = self::fromGlobals();
+
+            return new self($input->parts, true);
+        }
+
+        if ($rawBody === null) {
+            $raw = \file_get_contents('php://input', false, null, 0, $maxJsonBytes + 1);
+            $rawBody = \is_string($raw) ? $raw : null;
+        }
+        if ($rawBody !== null && $rawBody !== '' && \strlen($rawBody) <= $maxJsonBytes && \json_validate($rawBody)) {
+            $decoded = \json_decode($rawBody, true);
+            if (\is_array($decoded)) {
+                return self::fromGlobals($decoded);
+            }
+        }
+
+        $input = self::fromGlobals();
+
+        return new self($input->parts, $input->hasUnparsedBody || $rawBody === null || $rawBody !== '');
     }
 
     public static function fromPsr7(ServerRequestInterface $request): self
@@ -75,7 +116,9 @@ final readonly class RequestInput
         }
 
         $parsedBody = $request->getParsedBody();
-        $hasBody = $request->getBody()->getSize() ?? ((int) $request->getHeaderLine('Content-Length'));
+        $bodySize = $request->getBody()->getSize();
+        // A header cannot establish that an unknown-size stream is empty.
+        $hasBody = $bodySize === null || $bodySize > 0;
 
         return new self(
             [
@@ -87,7 +130,7 @@ final readonly class RequestInput
                 [InputSource::Header, $headers],
                 [InputSource::FileName, self::psr7FileNames($request->getUploadedFiles())],
             ],
-            $parsedBody === null && $hasBody > 0,
+            $parsedBody === null && $hasBody,
         );
     }
 
@@ -101,6 +144,13 @@ final readonly class RequestInput
         $type = \strtolower(\trim(\explode(';', $contentType, 2)[0]));
 
         return $type === 'application/x-www-form-urlencoded' || $type === 'multipart/form-data';
+    }
+
+    private static function isJsonContentType(string $contentType): bool
+    {
+        $type = \strtolower(\trim(\explode(';', $contentType, 2)[0]));
+
+        return $type === 'application/json' || \str_ends_with($type, '+json');
     }
 
     /**

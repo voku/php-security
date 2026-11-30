@@ -9,10 +9,13 @@ use PHPUnit\Framework\TestCase;
 use voku\PhpSecurity\Detection\Confidence;
 use voku\PhpSecurity\Detection\Exclusion;
 use voku\PhpSecurity\Detection\IncompleteReason;
+use voku\PhpSecurity\Detection\InputLocation;
 use voku\PhpSecurity\Detection\InputSource;
 use voku\PhpSecurity\Detection\InspectionLimits;
 use voku\PhpSecurity\Detection\InspectionStatus;
 use voku\PhpSecurity\Detection\IntrusionDetector;
+use voku\PhpSecurity\Detection\Pattern;
+use voku\PhpSecurity\Detection\PatternFailed;
 use voku\PhpSecurity\Detection\Rule;
 use voku\PhpSecurity\Detection\Rule\InvalidUtf8Rule;
 use voku\PhpSecurity\Detection\Rule\NullByteRule;
@@ -143,7 +146,7 @@ final class IntrusionDetectorTest extends TestCase
         yield 'scalars count as well' => [new InspectionLimits(maxValues: 2), [1, true, "\0"], IncompleteReason::MaxValues];
         yield 'nested arrays count as well' => [new InspectionLimits(maxValues: 2), [[], [], "\0"], IncompleteReason::MaxValues];
         yield 'value bytes' => [new InspectionLimits(maxValueBytes: 4), ["aaaa\0"], IncompleteReason::MaxValueBytes];
-        yield 'total bytes' => [new InspectionLimits(maxTotalBytes: 4), ['aaa', "bb\0"], IncompleteReason::MaxTotalBytes];
+        yield 'total bytes' => [new InspectionLimits(maxTotalBytes: 4), ['aaa', "bb\0", 'ccc'], IncompleteReason::MaxTotalBytes];
         yield 'unsupported type' => [new InspectionLimits(), [new \ArrayObject(["\0"])], IncompleteReason::UnsupportedType];
     }
 
@@ -253,5 +256,115 @@ final class IntrusionDetectorTest extends TestCase
         $ids = \array_map(static fn (Rule $rule): string => $rule->id(), IntrusionDetector::defaultRules());
 
         self::assertSame($ids, \array_values(\array_unique($ids)));
+    }
+
+    #[DataProvider('provideInvalidInspectionLimits')]
+    public function testInspectionLimitsValidation(int $maxDepth, int $maxValues, int $maxValueBytes, int $maxTotalBytes): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Inspection limits must be positive.');
+
+        new InspectionLimits($maxDepth, $maxValues, $maxValueBytes, $maxTotalBytes);
+    }
+
+    /**
+     * @return iterable<string, array{int, int, int, int}>
+     */
+    public static function provideInvalidInspectionLimits(): iterable
+    {
+        yield 'invalid maxDepth zero' => [0, 100, 100, 100];
+        yield 'invalid maxDepth negative' => [-1, 100, 100, 100];
+        yield 'invalid maxValues zero' => [10, 0, 100, 100];
+        yield 'invalid maxValues negative' => [10, -5, 100, 100];
+        yield 'invalid maxValueBytes zero' => [10, 100, 0, 100];
+        yield 'invalid maxValueBytes negative' => [10, 100, -1, 100];
+        yield 'invalid maxTotalBytes zero' => [10, 100, 100, 0];
+        yield 'invalid maxTotalBytes negative' => [10, 100, 100, -10];
+    }
+
+    public function testExclusionEmptyFieldThrows(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The field path must not be empty.');
+
+        Exclusion::field('');
+    }
+
+    public function testExclusionEmptyRulesThrows(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('At least one rule ID is needed.');
+
+        Exclusion::rules([]);
+    }
+
+    public function testExclusionDetailedMatching(): void
+    {
+        $fieldExclusion = Exclusion::field('user.bio', ['SQL-001'], InputSource::Body);
+
+        $bodyLocation = new InputLocation(InputSource::Body, ['user', 'bio']);
+        $queryLocation = new InputLocation(InputSource::Query, ['user', 'bio']);
+        $keyLocation = new InputLocation(InputSource::Body, ['user', 'bio'], isKey: true);
+        $otherFieldLocation = new InputLocation(InputSource::Body, ['user', 'name']);
+        $shorterLocation = new InputLocation(InputSource::Body, ['user']);
+
+        // Matches when source, path, and rule match, and isKey is false
+        self::assertTrue($fieldExclusion->applies('SQL-001', $bodyLocation));
+
+        // Does not match other rules
+        self::assertFalse($fieldExclusion->applies('XSS-001', $bodyLocation));
+
+        // Does not match different source
+        self::assertFalse($fieldExclusion->applies('SQL-001', $queryLocation));
+
+        // Field exclusion never applies to keys
+        self::assertFalse($fieldExclusion->applies('SQL-001', $keyLocation));
+
+        // Path mismatch
+        self::assertFalse($fieldExclusion->applies('SQL-001', $otherFieldLocation));
+        self::assertFalse($fieldExclusion->applies('SQL-001', $shorterLocation));
+
+        // Rules exclusion applies to keys as well
+        $rulesExclusion = Exclusion::rules(['SQL-001'], InputSource::Body);
+        self::assertTrue($rulesExclusion->applies('SQL-001', $keyLocation));
+        self::assertFalse($rulesExclusion->applies('SQL-001', $queryLocation));
+        self::assertFalse($rulesExclusion->applies('XSS-001', $keyLocation));
+    }
+
+    public function testInputLocationFormatting(): void
+    {
+        $loc1 = new InputLocation(InputSource::Query, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'extra1', 'extra2']);
+        self::assertSame('query.a.b.c.d.e.f.g.h.[...]', $loc1->toLogString());
+
+        $loc2 = new InputLocation(InputSource::Body, ['dangerous<key>"with\'chars', 'normal']);
+        self::assertSame('body.dangerous?key??with?chars.normal', $loc2->toLogString());
+
+        $longSegment = \str_repeat('a', 60);
+        $loc3 = new InputLocation(InputSource::Header, [$longSegment]);
+        self::assertSame('header.' . \str_repeat('a', 40), $loc3->toLogString());
+
+        $locKey = new InputLocation(InputSource::Cookie, ['session_id'], isKey: true);
+        self::assertSame('cookie.[key]', $locKey->toLogString());
+
+        $locEmptyKey = new InputLocation(InputSource::Path, [], isKey: true);
+        self::assertSame('path', $locEmptyKey->toLogString());
+    }
+
+    public function testPatternHelper(): void
+    {
+        self::assertSame('a_b_c_', Pattern::replace('/[0-9]/', '_', 'a1b2c3'));
+        self::assertTrue(Pattern::isValidUtf8('Valid UTF-8 string äöü €'));
+        self::assertFalse(Pattern::isValidUtf8("\xC0\xAF"));
+
+        $this->expectException(PatternFailed::class);
+        $this->expectExceptionMessage('Pattern could not be evaluated:');
+        Pattern::matches('/(?/', 'test');
+    }
+
+    public function testPatternReplaceFailure(): void
+    {
+        $this->expectException(PatternFailed::class);
+        $this->expectExceptionMessage('Pattern could not be evaluated:');
+        Pattern::replace('/(?/', 'x', 'test');
     }
 }
