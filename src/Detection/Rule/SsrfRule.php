@@ -55,6 +55,10 @@ final class SsrfRule implements Rule
     #[\Override]
     public function matches(string $value): bool
     {
+        if (\strpbrk($value, ':.%') === false) {
+            return false;
+        }
+
         foreach (\array_unique([$value, \rawurldecode($value)]) as $candidate) {
             foreach (self::PATTERNS as $pattern) {
                 if (Pattern::matches($pattern, $candidate)) {

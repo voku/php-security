@@ -178,4 +178,20 @@ final class SecurityAuditTest extends TestCase
 
         self::assertSame(['XSS-001'], $wpDetector->inspectRequest($visitorComment)->ruleIds());
     }
+
+    public function testPossessiveRegexVoodooHandlesPathologicalInputsInLinearTime(): void
+    {
+        $detector = SecurityProfile::max()->buildDetector();
+        $longProse = \str_repeat('normal text with numbers 12345 and select union words ', 400);
+        $longComments = \str_repeat('/* unclosed comment ', 1000);
+        $longBraces = \str_repeat('{{normal_var}} ', 1000);
+
+        $start = \hrtime(true);
+        self::assertTrue($detector->inspect($longProse)->isClean());
+        self::assertTrue($detector->inspect($longComments)->isClean());
+        self::assertTrue($detector->inspect($longBraces)->isClean());
+        $elapsedMs = (\hrtime(true) - $start) / 1_000_000;
+
+        self::assertLessThan(200.0, $elapsedMs);
+    }
 }

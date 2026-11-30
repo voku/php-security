@@ -61,6 +61,10 @@ final class CommandInjectionRule implements Rule
     #[\Override]
     public function matches(string $value): bool
     {
+        if (!self::containsCandidateToken($value)) {
+            return false;
+        }
+
         $decoded = \rawurldecode($value);
         foreach (\array_unique([$value, $decoded]) as $rawCandidate) {
             if (Pattern::matches(self::NEWLINE_COMMAND_PATTERN, $rawCandidate)) {
@@ -77,6 +81,23 @@ final class CommandInjectionRule implements Rule
         }
 
         return false;
+    }
+
+    private static function containsCandidateToken(string $value): bool
+    {
+        if (\strpbrk($value, ";|&`\$\r\n%") !== false) {
+            return true;
+        }
+
+        $lower = \strtolower($value);
+
+        return \str_contains($lower, 'powershell')
+            || \str_contains($lower, 'bash')
+            || \str_contains($lower, 'sh ')
+            || \str_contains($lower, 'python')
+            || \str_contains($lower, 'perl')
+            || \str_contains($lower, 'ruby')
+            || \str_contains($lower, 'php');
     }
 
     private static function normalize(string $value): string

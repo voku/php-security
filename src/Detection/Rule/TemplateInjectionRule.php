@@ -37,18 +37,22 @@ final class TemplateInjectionRule implements Rule
 
     private const array PATTERNS = [
         // Twig / Jinja expression evaluations like {{7*7}}, {{_self.env}}, or Python MRO/class traversal
-        '/\{\{(?:[^}]{0,120}(?:__class__|__mro__|__subclasses__|__globals__|__builtins__)|\s*(?:\d+\s*[\*\+\-\/]\s*\d+|[\'"]\d+[\'"]\s*\*\s*\d+|_self\b|dump\s*\(|app\.|config\.|request\.))/i',
+        '/\{\{(?>[^}]{0,120}(?:__class__|__mro__|__subclasses__|__globals__|__builtins__)|\s*+(?:\d++\s*+[\*\+\-\/]\s*+\d++|[\'"]\d++[\'"]\s*+\*\s*+\d++|_self\b|dump\s*+\(|app\.|config\.|request\.))/i',
         // Smarty dangerous tags like {php}...{/php}, {include_php file="..."}, {eval var=...}
-        '/\{\s*(?:php\s*\}|include_php\s+[^}]{1,200}\}|eval\s+var\s*=[^}]{1,200}\})/i',
+        '/\{\s*+(?:php\s*+\}|include_php\s++[^}]{1,200}+\}|eval\s++var\s*+=[^}]{1,200}+\})/i',
         // Java EL expressions like ${7*7} or ${T('java...')} or ${T(java...)}
-        '/\$\{\s*(?:\d+\s*[\*\+\-\/]\s*\d+|T\s*\(|new\s+java\b|\w+\.class\b)/i',
+        '/\$\{\s*+(?:\d++\s*+[\*\+\-\/]\s*+\d++|T\s*+\(|new\s++java\b|\w++\.class\b)/i',
         // ASP / ERB tags <%= 7*7 %>
-        '/<%=\s*\d+\s*[\*\+\-\/]\s*\d+\s*%>/i',
+        '/<%=\s*+\d++\s*+[\*\+\-\/]\s*+\d++\s*+%>/i',
     ];
 
     #[\Override]
     public function matches(string $value): bool
     {
+        if (\strpbrk($value, '{<%') === false) {
+            return false;
+        }
+
         foreach (\array_unique([$value, \rawurldecode($value)]) as $candidate) {
             foreach (self::PATTERNS as $pattern) {
                 if (Pattern::matches($pattern, $candidate)) {
