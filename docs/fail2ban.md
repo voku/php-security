@@ -15,8 +15,6 @@ $fail2ban->authenticationFailed($clientIp);                           // result 
 $fail2ban->report(Fail2banEvent::RateLimitExceeded, $clientIp);
 ```
 
-Complete example: [examples/login.php](../examples/login.php)
-
 An unknown client (`null`) is never logged. A fallback to the address of a proxy would ban all users at once.
 
 The log needs its own file and its own writer. A formatter which adds something to the line (like the default one of
