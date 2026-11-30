@@ -377,4 +377,4 @@ composer ci              # unit tests and PHPStan (max)
 composer test:fail2ban   # needs an installed Fail2ban, but no root
 ```
 
-Security issues: please see [SECURITY.md](SECURITY.md). License: [MIT](LICENSE)
+Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: please see [SECURITY.md](SECURITY.md). License: [MIT](LICENSE)

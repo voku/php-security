@@ -4,8 +4,9 @@
 
 - Input detection with bounded inspection, exclusions, scoring and replaceable policies
 - `SecurityMonitor` and privacy-aware `SecurityReport` with reporters for PSR-3, PSR-14, JSON Lines and callbacks
-- PSR-15 middleware
+- Progressive detection profiles, optional correlation and framework-specific exclusions
+- PSR-15 middleware and opt-in response security headers
 - Guards for NUL bytes, header values and paths
-- XSS and invisible character sanitizers
+- XSS and invisible character sanitizers, plus best-effort data masking
 - Trusted-proxy aware client IP resolver
 - Optional Fail2ban integration with config generator and server check
