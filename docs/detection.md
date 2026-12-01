@@ -35,6 +35,8 @@ Similar to PHPStan (`0..max`), [`SecurityLevel`](../src/SecurityLevel.php) offer
 | `3` | `Strict` | All 12 rules, threshold `4` (blocks single High findings), `blockIncomplete: true` |
 | `4` | `Max` | All 12 rules, threshold `2` (blocks even Low severity anomalies), `blockIncomplete: true` |
 
+> **Incomplete and failed inspections on `Basic` and `Standard`:** Both levels set `blockIncomplete: false` so large legitimate payloads do not cause lockouts during early rollout. Until you opt in with `SecurityProfile::level(...)->withBlockIncomplete(true)` or step up to `Strict`/`Max`, any `Incomplete` or `Failed` status without a prior blocking finding returns `Decision::Report` instead of `Decision::Block`—including inputs exceeding `InspectionLimits` (`maxDepth`: 16, `maxValues`: 2,000, `maxValueBytes`: 32,768 bytes, `maxTotalBytes`: 262,144 bytes), `fromGlobalsWithJsonFallback()` bodies over `maxJsonBytes` (524,288 bytes), non-JSON/unparsed or non-`stdClass` PSR-7 object bodies, and rule failures such as PCRE backtrack errors. On `Basic` (`INPUT-001`, `SSRF-001`, `SQL-001`, `PATH-001`, `PHP-001`) and `Standard` (`threshold: 8`), only `INPUT-001` blocks alone via `alwaysBlockRuleIds`; single High findings (weight `4`) and, on `Standard`, `CMD-001` (weight `5`) only report unless combined with another rule.
+
 Framework presets exclude rules by field name across the application, not by route or authorization. Review these exclusions carefully; use narrowly scoped rules or application-specific integration when possible.
 
 Use [`SecurityProfile`](../src/SecurityProfile.php) to step up levels or test new rules in **report-only mode** (`withAddedRules([...], reportOnly: true)`) before enforcing them.

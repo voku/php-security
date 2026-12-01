@@ -16,7 +16,10 @@ composer require voku/php-security
 
 - **See before you block.** Observe suspicious requests and inspect reports without interrupting users.
 - **Adopt it step by step.** Choose progressive levels from observe-only to stricter enforcement; tune rules and exclusions
-  against your own traffic, including ordinary requests such as `?insert=1`.
+  against your own traffic, including ordinary requests such as `?insert=1`. Levels `Basic` and `Standard` leave
+  `blockIncomplete: false` to avoid blocking large legitimate forms, so `Incomplete` or `Failed` inspections without
+  a prior blocking finding only report unless you enable `SecurityProfile::standard()->withBlockIncomplete(true)` or
+  move to `Strict`/`Max`.
 - **Bring your own tools.** Send reports to PSR-3 loggers, PSR-14 listeners, JSON Lines or your own reporter. Integrate with
   PSR-15 middleware or use the components directly.
 - **Build on focused components.** Use guards for NUL bytes, headers and paths, XSS sanitization powered by
