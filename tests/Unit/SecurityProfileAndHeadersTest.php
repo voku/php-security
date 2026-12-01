@@ -339,6 +339,10 @@ final class SecurityProfileAndHeadersTest extends TestCase
         self::assertSame(Decision::Report, SecurityLevel::Observe->toPolicy()->decide(new InspectionResult([], [IncompleteReason::MaxDepth])));
         self::assertSame(Decision::Block, SecurityLevel::Strict->toPolicy()->decide(new InspectionResult([], [IncompleteReason::MaxDepth])));
         self::assertTrue(SecurityProfile::observe()->buildIds()->protection());
+
+        $headers = SecurityHeaders::defaults();
+        $idsWithHeaders = SecurityProfile::standard()->buildIds(securityHeaders: $headers);
+        self::assertSame($headers, $idsWithHeaders->getSecurityHeaders());
     }
     public function testObserveCorrelationAndReportOnlyRulesNeverBlock(): void
     {

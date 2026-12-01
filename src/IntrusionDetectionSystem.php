@@ -38,8 +38,14 @@ class IntrusionDetectionSystem
     private ?SecurityHeaders $securityHeaders;
 
     /**
+     * @var callable(string): void
+     */
+    private $headerSender;
+
+    /**
      * @param (callable(SecurityReport, bool): void)|null $onAttack
      * @param (callable(): void)|null                     $exitHandler
+     * @param (callable(string): void)|null               $headerSender
      */
     public function __construct(
         ?SecurityMonitor $monitor = null,
@@ -47,6 +53,7 @@ class IntrusionDetectionSystem
         ?callable $onAttack = null,
         ?callable $exitHandler = null,
         ?SecurityHeaders $securityHeaders = null,
+        ?callable $headerSender = null,
     ) {
         $this->monitor = $monitor ?? new SecurityMonitor(IntrusionDetector::defaults(), Policy::enforce());
         $this->ipResolver = $ipResolver ?? new ClientIpResolver();
@@ -55,6 +62,11 @@ class IntrusionDetectionSystem
         $this->exitHandler = $exitHandler ?? static function (): void {
             // @codeCoverageIgnoreStart
             exit(0);
+            // @codeCoverageIgnoreEnd
+        };
+        $this->headerSender = $headerSender ?? static function (string $header): void {
+            // @codeCoverageIgnoreStart
+            \header($header);
             // @codeCoverageIgnoreEnd
         };
     }
@@ -210,6 +222,7 @@ class IntrusionDetectionSystem
         if ($exitAfterAttack) {
             if (!\headers_sent()) {
                 \http_response_code(403);
+                ($this->headerSender)('Cache-Control: no-store');
             }
 
             echo '<b>WARNING:</b> Security violation detected. Execution stopped for security reasons.';
