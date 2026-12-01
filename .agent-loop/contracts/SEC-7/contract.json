@@ -1,0 +1,40 @@
+{
+    "acceptance_criteria": [
+        "Running ids:benchmark with Fail2ban options such as --enabled or --name returns exit code 2 with an Unknown option error.",
+        "All existing Fail2ban and benchmark CLI tests continue to pass."
+    ],
+    "acceptance_observations": [],
+    "approved_at": "2026-12-01T02:33:58+00:00",
+    "approved_by": "moellekenl",
+    "authority_evidence": {
+        "status": "self_asserted"
+    },
+    "base_commit": "46d0ffb329a78c53c12ff83b792a2778680dee87",
+    "behavior_anchors": [
+        "Cli\\Application::run()/parse() -> per-command allowed options -> unknown option exits 2"
+    ],
+    "created_at": "2026-12-01T02:32:58+00:00",
+    "goal": "Restrict Cli\\Application option parsing so ids:benchmark only accepts --iterations and rejects Fail2ban-specific options.",
+    "kind": "task_contract",
+    "non_goals": [],
+    "operating_prompt_manifest": null,
+    "operating_prompts": [],
+    "planned_by": "moellekenl",
+    "recorded_by": "antigravity",
+    "rejected_at": null,
+    "rejected_by": null,
+    "rejection_reason": null,
+    "revision": 1,
+    "schema_version": "1.0",
+    "scope": [
+        "src/Cli/Application.php",
+        "tests/Unit/Fail2banTest.php"
+    ],
+    "status": "approved",
+    "tags": [],
+    "task_id": "SEC-7",
+    "updated_at": "2026-12-01T02:33:58+00:00",
+    "validation": [
+        "composer ci"
+    ]
+}

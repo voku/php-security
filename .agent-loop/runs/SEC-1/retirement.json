@@ -1,0 +1,11 @@
+{
+    "contract_revision": 1,
+    "kind": "governed_run_retirement",
+    "reason": "Re-basing Contract onto committed agent-loop setup",
+    "retired_at": "2026-12-01T02:37:50+00:00",
+    "retired_by": "moellekenl",
+    "run_id": "run:SEC-1:50542eb7cb8bfa31",
+    "schema_version": "1.0",
+    "status": "superseded",
+    "task_id": "SEC-1"
+}
