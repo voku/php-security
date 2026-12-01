@@ -200,13 +200,36 @@ final class CorrelationTest extends TestCase
     public function testCorrelatingPolicyInnerPolicyBlock(): void
     {
         $tracker = new AnomalyTracker();
-        $policy = CorrelatingPolicy::create($tracker, singleRequestThreshold: 2);
+        $policy = CorrelatingPolicy::create($tracker, singleRequestThreshold: 2, identity: 'fixed-client');
 
         $criticalFinding = new Finding('TEST-003', new InputLocation(InputSource::Query, ['q']), Severity::Critical, Confidence::Deterministic);
         $result = new InspectionResult([$criticalFinding]); // weight 5 >= 2
 
         self::assertSame(Decision::Block, $policy->decide($result));
-        self::assertSame(Decision::Block, $policy->decideWithContext($result, new ReportContext()));
+        self::assertSame(5, $tracker->getScore('fixed-client'));
+
+        $contextPolicy = CorrelatingPolicy::create($tracker, singleRequestThreshold: 2);
+        $ip = '192.0.2.50';
+        self::assertSame(Decision::Block, $contextPolicy->decideWithContext($result, new ReportContext(clientIp: IpAddress::tryParse($ip))));
+        self::assertSame(5, $tracker->getScore($ip));
+    }
+
+    public function testCorrelatingPolicyExcludesReportOnlyRulesWhenInnerPolicyBlocks(): void
+    {
+        $tracker = new AnomalyTracker(threshold: 10);
+        $policy = new CorrelatingPolicy(
+            $tracker,
+            Policy::enforce(threshold: 4, reportOnlyRuleIds: ['REPORT-ONLY']),
+            reportOnlyRuleIds: ['REPORT-ONLY'],
+        );
+
+        $enforcedFinding = new Finding('ENFORCED-001', new InputLocation(InputSource::Query, ['a']), Severity::High, Confidence::Heuristic);
+        $reportOnlyFinding = new Finding('REPORT-ONLY', new InputLocation(InputSource::Query, ['b']), Severity::Critical, Confidence::Heuristic);
+        $result = new InspectionResult([$enforcedFinding, $reportOnlyFinding]);
+
+        $ip = '192.0.2.51';
+        self::assertSame(Decision::Block, $policy->decideWithContext($result, new ReportContext(clientIp: IpAddress::tryParse($ip))));
+        self::assertSame(4, $tracker->getScore($ip));
     }
 
     public function testInMemoryStorageExpiration(): void
