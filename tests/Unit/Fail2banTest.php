@@ -295,6 +295,10 @@ final class Fail2banTest extends TestCase
         yield 'benchmark default' => [0, 'Benchmark complete:', ['ids:benchmark']];
         yield 'benchmark with iterations' => [0, 'Benchmark complete: 16 inspections', ['ids:benchmark', '--iterations=2']];
         yield 'benchmark invalid iterations' => [2, 'must be a positive integer', ['ids:benchmark', '--iterations=0']];
+        yield 'benchmark rejects fail2ban flag' => [2, 'Unknown option', ['ids:benchmark', '--enabled']];
+        yield 'benchmark rejects fail2ban value' => [2, 'Unknown option', ['ids:benchmark', '--name=test']];
+        yield 'benchmark rejects generate option' => [2, 'Unknown option', ['ids:benchmark', '--print']];
+        yield 'benchmark rejects check option' => [2, 'Unknown option', ['ids:benchmark', '--fail2ban-dir=/tmp']];
     }
 
     public function testCliWritesFilesOnce(): void

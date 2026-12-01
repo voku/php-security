@@ -1,0 +1,15 @@
+{
+    "schema_version": "1.0",
+    "kind": "run_learning_decision",
+    "run_id": "run:SEC-6:78fecdabb12ba05e",
+    "decision": "no_durable_learning",
+    "decided_by": "codex",
+    "decided_at": "2026-12-01T09:39:22+00:00",
+    "reason": "Candidate isolation issue is already covered by existing agent-loop workflow documentation; no new durable finding.",
+    "finding_ids": [],
+    "follow_up_ref": null,
+    "contract_revision": 1,
+    "implementation_snapshot": "sha256:57608419eb1fe0d0ed8ba74060ebdc0f6176c76e63ffad238d26f2bd4d5f2255",
+    "validation_evidence_sha256": "sha256:3b7216163b666c51a5310761ea7eaf1d24b8fcd021a7d5b3ef16bdb6d8bcbd2e",
+    "review_evidence_sha256": "sha256:908214b1674eb759fddc32b8e43272f9e39a0b6f3ced7ef2696d94f1b96cd3da"
+}

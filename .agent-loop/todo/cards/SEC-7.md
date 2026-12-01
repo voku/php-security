@@ -1,9 +1,9 @@
 # SEC-7: Reject Fail2ban-only options on ids:benchmark in Cli\Application
 
 - **Ticket:** SEC-7
-- **Lane:** BACKLOG
+- **Lane:** READY
 - **Created:** 2026-12-01T02:32:22+00:00
-- **Updated:** 2026-12-01T02:32:22+00:00
+- **Updated:** 2026-12-01T07:39:55+00:00
 - **Validation:** composer ci
 - **Format version:** 1
 

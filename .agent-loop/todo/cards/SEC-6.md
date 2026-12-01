@@ -1,9 +1,9 @@
 # SEC-6: Auto-exclude nested Body password fields in IntrusionDetector
 
 - **Ticket:** SEC-6
-- **Lane:** BACKLOG
+- **Lane:** READY
 - **Created:** 2026-12-01T02:32:22+00:00
-- **Updated:** 2026-12-01T02:32:22+00:00
+- **Updated:** 2026-12-01T03:35:07+00:00
 - **Validation:** composer ci
 - **Format version:** 1
 

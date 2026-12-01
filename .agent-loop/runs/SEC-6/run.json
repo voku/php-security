@@ -1,0 +1,14 @@
+{
+    "contract_revision": 1,
+    "contract_source": {
+        "path": ".agent-loop/contracts/SEC-6/contract.json",
+        "sha256": "sha256:62447d154533f7112a86c5cbe94270e902e89f4950ce47909fed50ca1ce496a7"
+    },
+    "kind": "governed_run",
+    "learning_root": ".agent-loop/learning",
+    "prepared_at": "2026-12-01T03:35:07+00:00",
+    "run_id": "run:SEC-6:78fecdabb12ba05e",
+    "schema_version": "1.0",
+    "session_id": "2026-12-01-sec-6-r1-bca327e4",
+    "task_id": "SEC-6"
+}

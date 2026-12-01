@@ -66,8 +66,8 @@ final readonly class Application
         try {
             return match ($command) {
                 'ids:benchmark' => $this->benchmark($this->parse($arguments, ['iterations'])),
-                'fail2ban:generate' => $this->generate($this->parse($arguments, ['output-dir', 'force', 'print'])),
-                'fail2ban:check' => $this->check($this->parse($arguments, ['fail2ban-dir'])),
+                'fail2ban:generate' => $this->generate($this->parse($arguments, [...self::COMMON_OPTIONS, 'output-dir', 'force', 'print'])),
+                'fail2ban:check' => $this->check($this->parse($arguments, [...self::COMMON_OPTIONS, 'fail2ban-dir'])),
                 'help', '--help', '-h' => $this->help(),
                 default => throw new \InvalidArgumentException("Unknown command, see --help."),
             };
@@ -179,14 +179,12 @@ final readonly class Application
 
     /**
      * @param list<string> $arguments
-     * @param list<string> $additionalOptions
+     * @param list<string> $allowed
      *
      * @return array<string, string>
      */
-    private function parse(array $arguments, array $additionalOptions): array
+    private function parse(array $arguments, array $allowed): array
     {
-        $allowed = [...self::COMMON_OPTIONS, ...$additionalOptions];
-
         $options = [];
         foreach ($arguments as $argument) {
             if (\preg_match('/^--([a-z0-9-]+)(?:=(.*))?$/sD', $argument, $match) !== 1 || !\in_array($match[1], $allowed, true)) {
