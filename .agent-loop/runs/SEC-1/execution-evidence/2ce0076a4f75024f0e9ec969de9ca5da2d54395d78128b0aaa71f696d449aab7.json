@@ -1,0 +1,16 @@
+{
+    "attempt": 1,
+    "candidate_revision": "git-tree-v1:2012ac559bd541f4e2f16395358f64fd0f5e3b8b:a0c0e74e2c8cb95727d09d8249e54467a46aa243",
+    "contract_revision": 2,
+    "evidence_kind": "artifact",
+    "execution_plan_digest": "sha256:62a60a69f54ea6256d4168042a54d6d2881797265e2297abc094e852b31a7c2e",
+    "kind": "execution_evidence",
+    "recorded_at": "2026-12-01T02:43:11+00:00",
+    "reference": "execution-evidence:sha256:2ce0076a4f75024f0e9ec969de9ca5da2d54395d78128b0aaa71f696d449aab7",
+    "run_id": "run:SEC-1:dd5ea784bb702343",
+    "schema_version": "1.0",
+    "source_digest": "sha256:50f3edeb34ec4ea24624531787fa066070795441dec3334cef270235add74af6",
+    "source_reference": "workspace-file:src/Sanitization/DataMasker.php",
+    "stage_id": "blindspot-review",
+    "task_id": "SEC-1"
+}

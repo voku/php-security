@@ -1,13 +1,13 @@
 {
-    "base_commit": "46d0ffb329a78c53c12ff83b792a2778680dee87",
-    "contract_revision": 1,
+    "base_commit": "2012ac559bd541f4e2f16395358f64fd0f5e3b8b",
+    "contract_revision": 2,
     "contract_source": {
         "path": ".agent-loop/contracts/SEC-1/contract.json",
-        "sha256": "sha256:e9715b8336e24ba96363a343240ed76fb37e08471c32a09f76b22c6a127add5a"
+        "sha256": "sha256:570f3e889967a5a9d58e372d8816645da69b1ef1931126cbbd8847390fab9369"
     },
-    "digest": "sha256:9038955bdce465bac5eacdbf7a17762a83ff13cca964c95e12133af86a2397fe",
+    "digest": "sha256:62a60a69f54ea6256d4168042a54d6d2881797265e2297abc094e852b31a7c2e",
     "kind": "governed_execution_plan",
-    "prepared_at": "2026-12-01T02:33:58+00:00",
+    "prepared_at": "2026-12-01T02:38:01+00:00",
     "profile": "standard",
     "roles": [
         {
@@ -44,7 +44,7 @@
             ]
         }
     ],
-    "run_id": "run:SEC-1:50542eb7cb8bfa31",
+    "run_id": "run:SEC-1:dd5ea784bb702343",
     "schema_version": "1.0",
     "stages": [
         {

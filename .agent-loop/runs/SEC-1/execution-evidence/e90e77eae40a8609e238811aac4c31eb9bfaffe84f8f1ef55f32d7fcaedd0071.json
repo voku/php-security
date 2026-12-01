@@ -1,0 +1,16 @@
+{
+    "attempt": 2,
+    "candidate_revision": "git-tree-v1:2012ac559bd541f4e2f16395358f64fd0f5e3b8b:044ccd7984b396e86fc5d985493e7d19d9978d6a",
+    "contract_revision": 2,
+    "evidence_kind": "artifact",
+    "execution_plan_digest": "sha256:62a60a69f54ea6256d4168042a54d6d2881797265e2297abc094e852b31a7c2e",
+    "kind": "execution_evidence",
+    "recorded_at": "2026-12-01T02:45:37+00:00",
+    "reference": "execution-evidence:sha256:e90e77eae40a8609e238811aac4c31eb9bfaffe84f8f1ef55f32d7fcaedd0071",
+    "run_id": "run:SEC-1:dd5ea784bb702343",
+    "schema_version": "1.0",
+    "source_digest": "sha256:b51e0b8efde9a3643721bd07e4a7a91ba550f419febe0c377a5df55b37d500ac",
+    "source_reference": "workspace-file:src/Sanitization/DataMasker.php",
+    "stage_id": "correctness-review",
+    "task_id": "SEC-1"
+}

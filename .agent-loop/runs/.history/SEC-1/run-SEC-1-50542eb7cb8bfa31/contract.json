@@ -1,0 +1,42 @@
+{
+    "acceptance_criteria": [
+        "Ordinary keys/fields like author, author_id, authorized, passed, and passport are NOT masked by default DataMasker.",
+        "Numeric and boolean sensitive JSON fields like {\"pin\":1234} or {\"otp\":987654} are masked in raw JSON strings when those keys are configured.",
+        "Mismatched XML tags like <password>secret</other> do not emit partial '</' artifacts or leak secret."
+    ],
+    "acceptance_observations": [],
+    "approved_at": "2026-12-01T02:33:58+00:00",
+    "approved_by": "moellekenl",
+    "authority_evidence": {
+        "status": "self_asserted"
+    },
+    "base_commit": "46d0ffb329a78c53c12ff83b792a2778680dee87",
+    "behavior_anchors": [
+        "DataMasker::mask() / DataMasker::isSensitiveKey() -> regex and key boundary matching -> masked output"
+    ],
+    "created_at": "2026-12-01T02:32:45+00:00",
+    "goal": "Prevent DataMasker from masking ordinary words like author or passed via PASS/AUTH prefixes, mask numeric/boolean JSON secrets, and avoid emitting partial '</' on mismatched XML closing tags.",
+    "kind": "task_contract",
+    "non_goals": [],
+    "operating_prompt_manifest": null,
+    "operating_prompts": [],
+    "planned_by": "moellekenl",
+    "recorded_by": "antigravity",
+    "rejected_at": null,
+    "rejected_by": null,
+    "rejection_reason": null,
+    "revision": 1,
+    "schema_version": "1.0",
+    "scope": [
+        "src/Sanitization/DataMasker.php",
+        "tests/Unit/DataMaskerTest.php",
+        "tests/Unit/SecurityAuditTest.php"
+    ],
+    "status": "approved",
+    "tags": [],
+    "task_id": "SEC-1",
+    "updated_at": "2026-12-01T02:33:58+00:00",
+    "validation": [
+        "composer ci"
+    ]
+}
