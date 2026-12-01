@@ -17,7 +17,22 @@ final readonly class Exclusion
         private array $segments,
         private array $ruleIds,
         private ?InputSource $source,
+        private bool $matchFieldName = false,
     ) {
+    }
+
+    /**
+     * Excludes a value by its exact field name at any depth, without excluding its children or keys.
+     *
+     * @param list<non-empty-string> $ruleIds
+     */
+    public static function fieldName(string $name, array $ruleIds = [], ?InputSource $source = null): self
+    {
+        if ($name === '') {
+            throw new \InvalidArgumentException('The field name must not be empty.');
+        }
+
+        return new self([$name], $ruleIds, $source, true);
     }
 
     /**
@@ -56,6 +71,11 @@ final readonly class Exclusion
 
         if ($this->ruleIds !== [] && !\in_array($ruleId, $this->ruleIds, true)) {
             return false;
+        }
+
+        if ($this->matchFieldName) {
+            return !$location->isKey && $location->path !== []
+                && $location->path[\count($location->path) - 1] === $this->segments[0];
         }
 
         if ($this->segments === ['**']) {

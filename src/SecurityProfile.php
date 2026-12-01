@@ -11,6 +11,7 @@ use voku\PhpSecurity\Detection\FrameworkExclusions;
 use voku\PhpSecurity\Detection\InspectionLimits;
 use voku\PhpSecurity\Detection\IntrusionDetector;
 use voku\PhpSecurity\Detection\Rule;
+use voku\PhpSecurity\Http\SecurityHeaders;
 use voku\PhpSecurity\Network\ClientIpResolver;
 use voku\PhpSecurity\Policy\DecisionPolicy;
 use voku\PhpSecurity\Policy\Policy;
@@ -309,12 +310,14 @@ final readonly class SecurityProfile
         ?ClientIpResolver $ipResolver = null,
         ?callable $onAttack = null,
         ?callable $exitHandler = null,
+        ?SecurityHeaders $securityHeaders = null,
     ): IntrusionDetectionSystem {
         return new IntrusionDetectionSystem(
             $this->buildMonitor(),
             $ipResolver,
             $onAttack,
             $exitHandler,
+            $securityHeaders,
         );
     }
 }

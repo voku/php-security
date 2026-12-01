@@ -1,0 +1,17 @@
+{
+    "schema_version": "1.0",
+    "kind": "run_learning_decision",
+    "run_id": "run:SEC-2:81464918ded6e9a2",
+    "decision": "findings_recorded",
+    "decided_by": "antigravity",
+    "decided_at": "2026-12-01T02:58:12+00:00",
+    "reason": null,
+    "finding_ids": [
+        "finding.2026-12-01.6d2124"
+    ],
+    "follow_up_ref": null,
+    "contract_revision": 2,
+    "implementation_snapshot": "sha256:9c479ecc789b5d53c6f748ca23fb4eba63198df215457c76b0751f246aeb48df",
+    "validation_evidence_sha256": "sha256:8ee9a616814d7855a45c45b3b5b1e7da093188bf60412f5cf467bc6fec5f3f9f",
+    "review_evidence_sha256": "sha256:f5f8fe3f4afde0349d528f2749d11ef6b28f4c55f4d50247d140c222645362f1"
+}

@@ -94,6 +94,22 @@ final class IntrusionDetectorTest extends TestCase
         self::assertFalse($detector->inspect(['password' => ['x' => "' or 1=1"]], InputSource::Body)->isClean());
     }
 
+    public function testNestedPasswordExclusionsOnlyApplyToBodyValues(): void
+    {
+        $detector = IntrusionDetector::defaults();
+        $payload = "' or 1=1";
+
+        foreach (['password', 'password_confirmation', 'current_password', 'new_password', 'passwd', 'pwd'] as $name) {
+            self::assertTrue($detector->inspect(['users' => [(object) [$name => $payload]]], InputSource::Body)->isClean(), $name);
+            self::assertTrue($detector->inspect(['users' => [[$name => "x\0"]]], InputSource::Body)->hasRule('INPUT-001'), $name);
+            self::assertTrue($detector->inspect(['users' => [[$name => $payload]]], InputSource::Query)->hasRule('SQL-001'), $name);
+        }
+
+        self::assertTrue($detector->inspect(['user' => ['password' => [$payload => 'safe']]], InputSource::Body)->hasRule('SQL-001'));
+        self::assertTrue($detector->inspect(['user.password' => $payload], InputSource::Body)->hasRule('SQL-001'));
+        self::assertTrue($detector->inspect(['user' => ['Password' => $payload]], InputSource::Body)->hasRule('SQL-001'));
+    }
+
     public function testExclusions(): void
     {
         $payload = '1 or 1=1';

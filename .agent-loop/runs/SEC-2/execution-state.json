@@ -1,0 +1,388 @@
+{
+    "attention": null,
+    "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:c22158a1e930119245b915106db082ea013d2ba5",
+    "contract_revision": 2,
+    "current_attempt": 0,
+    "current_stage_id": null,
+    "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+    "history": [
+        {
+            "accepted_at": "2026-12-01T02:53:50+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T02:53:50+00:00",
+                "artifact_references": [],
+                "candidate_revision": "afd4a060b68b2425e0addb28ffb7738d22302f7a",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "from_stage": "investigate",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "schema_version": "1.0",
+                "task_id": "SEC-2",
+                "to_stage": "build",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 1,
+                "candidate_revision": "afd4a060b68b2425e0addb28ffb7738d22302f7a",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "outcome": "completed",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "stage_id": "investigate",
+                "submission_id": "submission:investigate:1:c581de9e",
+                "summary": "Read README.md, docs/detection.md, and src/SecurityLevel.php; confirmed Basic and Standard intentionally set blockIncomplete: false without warning on the progressive level tables/docblocks.",
+                "task_id": "SEC-2",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T02:54:00+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T02:54:00+00:00",
+                "artifact_references": [],
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:55a0ee896b27adf264ac6641f6ea2370d4578ece",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "from_stage": "build",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "schema_version": "1.0",
+                "task_id": "SEC-2",
+                "to_stage": "pre-review-validation",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 1,
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:55a0ee896b27adf264ac6641f6ea2370d4578ece",
+                "context_id": "antigravity-builder-sec-2",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "outcome": "completed",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "stage_id": "build",
+                "submission_id": "submission:build:1:2fc84edf",
+                "summary": "Documented the Basic/Standard blockIncomplete=false padding-bypass risk and withBlockIncomplete(true)/Strict mitigation in README.md, docs/detection.md, and SecurityLevel docblocks.",
+                "task_id": "SEC-2",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T02:54:03+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T02:54:03+00:00",
+                "artifact_references": [],
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:55a0ee896b27adf264ac6641f6ea2370d4578ece",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "from_stage": "pre-review-validation",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "schema_version": "1.0",
+                "task_id": "SEC-2",
+                "to_stage": "correctness-review",
+                "validation_references": [
+                    "execution-evidence:sha256:ac5e78c7585f2e4435262bd9c2002fa02ed06719c8fc40f4ef4369fb03ff993d"
+                ]
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 1,
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:55a0ee896b27adf264ac6641f6ea2370d4578ece",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "outcome": "pass",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "stage_id": "pre-review-validation",
+                "submission_id": "deterministic:sha256:97324911855cdf3014370eb2423b980d8b20da5436d4e0479538576221221ba8",
+                "summary": "[OK] composer ci",
+                "task_id": "SEC-2",
+                "validation_references": [
+                    "execution-evidence:sha256:ac5e78c7585f2e4435262bd9c2002fa02ed06719c8fc40f4ef4369fb03ff993d"
+                ]
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T02:54:46+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T02:54:46+00:00",
+                "artifact_references": [
+                    "execution-evidence:sha256:d02fedc71d79a99ad338d16aadc5382e0e06ae61c045f7409e5ff3973d246b64",
+                    "execution-evidence:sha256:f308d1c71a15565eb962527ca4d86b109ef3ccc87e6a8428b7bbdd58dfc0b6e2",
+                    "execution-evidence:sha256:464a24d500afbd5c0b887eb5f51ca16fc7a533e8b1152c79cf9c9bf44b3ea873"
+                ],
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:55a0ee896b27adf264ac6641f6ea2370d4578ece",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "from_stage": "correctness-review",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "schema_version": "1.0",
+                "task_id": "SEC-2",
+                "to_stage": "blindspot-review",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [
+                    "execution-evidence:sha256:d02fedc71d79a99ad338d16aadc5382e0e06ae61c045f7409e5ff3973d246b64",
+                    "execution-evidence:sha256:f308d1c71a15565eb962527ca4d86b109ef3ccc87e6a8428b7bbdd58dfc0b6e2",
+                    "execution-evidence:sha256:464a24d500afbd5c0b887eb5f51ca16fc7a533e8b1152c79cf9c9bf44b3ea873"
+                ],
+                "attempt": 1,
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:55a0ee896b27adf264ac6641f6ea2370d4578ece",
+                "context_id": "f71094b2-5424-40d2-919f-fd9bd73a9cc2",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "observations": [
+                    "SecurityLevel::Standard docblock uses shorthand SecurityProfile::withBlockIncomplete(true) for an instance method on SecurityProfile."
+                ],
+                "outcome": "pass",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "stage_id": "correctness-review",
+                "submission_id": "submission:correctness-review:1:8f92e64e",
+                "summary": "Correctness review verified all documented limits, thresholds, weights, and method names against InspectionLimits, RequestInput, Severity, Policy, and SecurityProfile.",
+                "task_id": "SEC-2",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T02:55:57+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T02:55:57+00:00",
+                "artifact_references": [
+                    "execution-evidence:sha256:7b93aa380c0f127a173b390814c36f4b392ea742bdee004d83b555178f908fa8",
+                    "execution-evidence:sha256:352285583b7d68cae7103c7a56d50e602062463d0e92f4202f20b07f1a3d14e7"
+                ],
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:55a0ee896b27adf264ac6641f6ea2370d4578ece",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "from_stage": "blindspot-review",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "schema_version": "1.0",
+                "task_id": "SEC-2",
+                "to_stage": "build",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [
+                    "execution-evidence:sha256:7b93aa380c0f127a173b390814c36f4b392ea742bdee004d83b555178f908fa8",
+                    "execution-evidence:sha256:352285583b7d68cae7103c7a56d50e602062463d0e92f4202f20b07f1a3d14e7"
+                ],
+                "attempt": 1,
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:55a0ee896b27adf264ac6641f6ea2370d4578ece",
+                "context_id": "8ca45503-9928-4c37-bff1-b99475f15fbd",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "outcome": "changes_required",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "stage_id": "blindspot-review",
+                "submission_id": "submission:blindspot-review:1:40b7603c",
+                "summary": "Blindspot review flagged invalid static SecurityProfile::withBlockIncomplete(true) reference in SecurityLevel.php, grouping Basic with XSS-001/CMD-001 in docs/detection.md, and omitting Failed/maxDepth/unparsed-body cases under blockIncomplete=false.",
+                "task_id": "SEC-2",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T02:56:14+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T02:56:14+00:00",
+                "artifact_references": [],
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:c22158a1e930119245b915106db082ea013d2ba5",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "from_stage": "build",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "schema_version": "1.0",
+                "task_id": "SEC-2",
+                "to_stage": "pre-review-validation",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 2,
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:c22158a1e930119245b915106db082ea013d2ba5",
+                "context_id": "antigravity-builder-sec-2-attempt2",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "outcome": "completed",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "stage_id": "build",
+                "submission_id": "submission:build:2:c39b446a",
+                "summary": "Fixed SecurityProfile::standard()->withBlockIncomplete(true) docblock reference, clarified Basic vs Standard rule sets, and covered all Incomplete/Failed conditions (maxDepth, maxValues, maxValueBytes, maxTotalBytes, maxJsonBytes, unparsed/non-stdClass bodies, rule failures) and INPUT-001 alwaysBlockRuleIds.",
+                "task_id": "SEC-2",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T02:56:17+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T02:56:17+00:00",
+                "artifact_references": [],
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:c22158a1e930119245b915106db082ea013d2ba5",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "from_stage": "pre-review-validation",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "schema_version": "1.0",
+                "task_id": "SEC-2",
+                "to_stage": "correctness-review",
+                "validation_references": [
+                    "execution-evidence:sha256:2e1d9783ad3992d6ffb9416dd598f2035399429282f2cc4255c9fcb2c8495b0d"
+                ]
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 2,
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:c22158a1e930119245b915106db082ea013d2ba5",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "outcome": "pass",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "stage_id": "pre-review-validation",
+                "submission_id": "deterministic:sha256:cadb64859c6d62435251a462b14d2504b38488cad57d9b7d59fd749043aebd76",
+                "summary": "[OK] composer ci",
+                "task_id": "SEC-2",
+                "validation_references": [
+                    "execution-evidence:sha256:2e1d9783ad3992d6ffb9416dd598f2035399429282f2cc4255c9fcb2c8495b0d"
+                ]
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T02:57:06+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T02:57:06+00:00",
+                "artifact_references": [
+                    "execution-evidence:sha256:efa4bdf14b552afaf4a6433a9f2be943fe645465fb9a18dd8ade9c03b5241961",
+                    "execution-evidence:sha256:efa8915c4e97a38908338927f00117a86ced55e0161478bfef3ee2ae99cb679a",
+                    "execution-evidence:sha256:c2731def4b6711c2f45943e953ecdb4bc5759be947cf26ed1a6f31a445b62dbd"
+                ],
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:c22158a1e930119245b915106db082ea013d2ba5",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "from_stage": "correctness-review",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "schema_version": "1.0",
+                "task_id": "SEC-2",
+                "to_stage": "blindspot-review",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [
+                    "execution-evidence:sha256:efa4bdf14b552afaf4a6433a9f2be943fe645465fb9a18dd8ade9c03b5241961",
+                    "execution-evidence:sha256:efa8915c4e97a38908338927f00117a86ced55e0161478bfef3ee2ae99cb679a",
+                    "execution-evidence:sha256:c2731def4b6711c2f45943e953ecdb4bc5759be947cf26ed1a6f31a445b62dbd"
+                ],
+                "attempt": 2,
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:c22158a1e930119245b915106db082ea013d2ba5",
+                "context_id": "f9d12703-8c60-41fa-a0db-9a8b10364ecb",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "observations": [
+                    "SecurityProfile::level(Observe)->withBlockIncomplete(true) stays detect-only because Observe returns Policy::detectOnly()."
+                ],
+                "outcome": "pass",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "stage_id": "correctness-review",
+                "submission_id": "submission:correctness-review:2:e298ecb2",
+                "summary": "Correctness review Attempt 2 verified all updated docblocks, limits, rule sets, and Incomplete/Failed descriptions against implementation.",
+                "task_id": "SEC-2",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T02:58:01+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T02:58:01+00:00",
+                "artifact_references": [
+                    "execution-evidence:sha256:76629f3cdaeb0790b6041e378ddc7960ab2a0a3369867082663e114fbed315c6",
+                    "execution-evidence:sha256:ed39b4fb0be4c93fea9bbbc80b26be7fe145ebe613e833303b68ac7e2575edf0",
+                    "execution-evidence:sha256:a10b534cf2706bcf6b0d27c43706e585db818c45a73bbba579773312d1123953"
+                ],
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:c22158a1e930119245b915106db082ea013d2ba5",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "from_stage": "blindspot-review",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "schema_version": "1.0",
+                "task_id": "SEC-2",
+                "to_stage": "verify",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [
+                    "execution-evidence:sha256:76629f3cdaeb0790b6041e378ddc7960ab2a0a3369867082663e114fbed315c6",
+                    "execution-evidence:sha256:ed39b4fb0be4c93fea9bbbc80b26be7fe145ebe613e833303b68ac7e2575edf0",
+                    "execution-evidence:sha256:a10b534cf2706bcf6b0d27c43706e585db818c45a73bbba579773312d1123953"
+                ],
+                "attempt": 2,
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:c22158a1e930119245b915106db082ea013d2ba5",
+                "context_id": "27a928a9-a1df-48d9-853a-a3fd07f43aba",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "observations": [
+                    "On Standard (threshold 8), a High (4) plus Medium PHP-002 (3) sums to 7 and still reports."
+                ],
+                "outcome": "pass",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "stage_id": "blindspot-review",
+                "submission_id": "submission:blindspot-review:2:bc793348",
+                "summary": "Blindspot review Attempt 2 confirmed all documented limits, rules, thresholds, and Incomplete/Failed semantics match implementation.",
+                "task_id": "SEC-2",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T02:58:02+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T02:58:02+00:00",
+                "artifact_references": [],
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:c22158a1e930119245b915106db082ea013d2ba5",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "from_stage": "verify",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "schema_version": "1.0",
+                "task_id": "SEC-2",
+                "to_stage": null,
+                "validation_references": [
+                    "execution-evidence:sha256:152f1850b658414b2768fee60e6777b108a19ee996049ab295f39c1ec1a45358"
+                ]
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 1,
+                "candidate_revision": "git-tree-v1:afd4a060b68b2425e0addb28ffb7738d22302f7a:c22158a1e930119245b915106db082ea013d2ba5",
+                "consistency_references": [
+                    "execution-evidence:sha256:b3c4a79296ecff77b3409bee73030ff8d12f6f0feb781bf0413087b594ace899"
+                ],
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:ab5fffb437de45420763b2b06531640cd0a82e46e5b761dbf41b0b28428b6d27",
+                "outcome": "pass",
+                "run_id": "run:SEC-2:81464918ded6e9a2",
+                "stage_id": "verify",
+                "submission_id": "deterministic:sha256:e2bb127cd962f0d751eaddae1277cec1a9fba29be6e066cf71c699b2d5cc7796",
+                "summary": "agent-loop verify - cross-package consistency check\n\nScoped to task SEC-2: unrelated task-local drift will not fail this run.\n\n[OK] package delegates: board, learn, map, recall, review, session, workflow commands all resolve to an installed package\n[SKIP] tasks: /home/moellekenl/PhpstormProjects/php-security/.agent-loop/tasks has no *.md task files\n[OK] board: task SEC-2 and board-wide policy verified (delegated to voku/agent-kanban)\n[OK] governed run: run:SEC-2:81464918ded6e9a2 binds active Session 2026-12-01-sec-2-r2-22dd3a6d to approved Contract revision 2\n[OK] sessions: 1 session(s) parsed, 1 active and consistent\n[OK] learning root: validated /home/moellekenl/PhpstormProjects/php-security/.agent-loop/learning (1 finding(s), 0 proposal(s), outcome/decision history parsed)\n[OK] task scope: SEC-2 has an exact task Markdown or durable Contract\n\n[OK] agent-loop verify: no drift detected.\n\n[REUSED] composer ci (pre-review-validation attempt 2 passed it on this candidate; execution-evidence:sha256:0b060bc279df86d55f79f29c6b034bb30cab6a81f4eb7571fb50e3f51a51a2a8)",
+                "task_id": "SEC-2",
+                "validation_references": [
+                    "execution-evidence:sha256:152f1850b658414b2768fee60e6777b108a19ee996049ab295f39c1ec1a45358"
+                ]
+            }
+        }
+    ],
+    "kind": "governed_execution_state",
+    "last_attention_id": null,
+    "recovery_history": [],
+    "routed_review_attention_ids": [],
+    "routed_validation_attention_ids": [],
+    "run_id": "run:SEC-2:81464918ded6e9a2",
+    "schema_version": "1.0",
+    "task_id": "SEC-2"
+}

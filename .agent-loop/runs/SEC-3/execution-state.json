@@ -1,0 +1,237 @@
+{
+    "attention": null,
+    "candidate_revision": "git-tree-v1:ebe59230ea1136bd93061cbd87c4d35e0434d2ba:b0c513f2b51fa7e0f0a2ee83f0ca95e6b0fed67d",
+    "contract_revision": 2,
+    "current_attempt": 0,
+    "current_stage_id": null,
+    "execution_plan_digest": "sha256:655b142363d6e6e281c6bf27f6de02f8b9f2174e6750fcf0e1e3a8743897bb2b",
+    "history": [
+        {
+            "accepted_at": "2026-12-01T02:58:36+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T02:58:36+00:00",
+                "artifact_references": [],
+                "candidate_revision": "ebe59230ea1136bd93061cbd87c4d35e0434d2ba",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:655b142363d6e6e281c6bf27f6de02f8b9f2174e6750fcf0e1e3a8743897bb2b",
+                "from_stage": "investigate",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-3:1246183fbb90d5c1",
+                "schema_version": "1.0",
+                "task_id": "SEC-3",
+                "to_stage": "build",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 1,
+                "candidate_revision": "ebe59230ea1136bd93061cbd87c4d35e0434d2ba",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:655b142363d6e6e281c6bf27f6de02f8b9f2174e6750fcf0e1e3a8743897bb2b",
+                "outcome": "completed",
+                "run_id": "run:SEC-3:1246183fbb90d5c1",
+                "stage_id": "investigate",
+                "submission_id": "submission:investigate:1:6f181298",
+                "summary": "Inspected CorrelatingPolicy.php and CorrelationTest.php: early return on inner Decision::Block skips trackInspection() in both decide() and decideWithContext().",
+                "task_id": "SEC-3",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T02:58:46+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T02:58:46+00:00",
+                "artifact_references": [],
+                "candidate_revision": "git-tree-v1:ebe59230ea1136bd93061cbd87c4d35e0434d2ba:b0c513f2b51fa7e0f0a2ee83f0ca95e6b0fed67d",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:655b142363d6e6e281c6bf27f6de02f8b9f2174e6750fcf0e1e3a8743897bb2b",
+                "from_stage": "build",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-3:1246183fbb90d5c1",
+                "schema_version": "1.0",
+                "task_id": "SEC-3",
+                "to_stage": "pre-review-validation",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 1,
+                "candidate_revision": "git-tree-v1:ebe59230ea1136bd93061cbd87c4d35e0434d2ba:b0c513f2b51fa7e0f0a2ee83f0ca95e6b0fed67d",
+                "context_id": "antigravity-builder-sec-3",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:655b142363d6e6e281c6bf27f6de02f8b9f2174e6750fcf0e1e3a8743897bb2b",
+                "outcome": "completed",
+                "run_id": "run:SEC-3:1246183fbb90d5c1",
+                "stage_id": "build",
+                "submission_id": "submission:build:1:81204ade",
+                "summary": "Unified decide() and decideWithContext() into decideForIdentity() so AnomalyTracker records enforced inspection scores even when innerPolicy returns Decision::Block, while excluding reportOnlyRuleIds; added regression tests in CorrelationTest.",
+                "task_id": "SEC-3",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T02:58:50+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T02:58:50+00:00",
+                "artifact_references": [],
+                "candidate_revision": "git-tree-v1:ebe59230ea1136bd93061cbd87c4d35e0434d2ba:b0c513f2b51fa7e0f0a2ee83f0ca95e6b0fed67d",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:655b142363d6e6e281c6bf27f6de02f8b9f2174e6750fcf0e1e3a8743897bb2b",
+                "from_stage": "pre-review-validation",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-3:1246183fbb90d5c1",
+                "schema_version": "1.0",
+                "task_id": "SEC-3",
+                "to_stage": "correctness-review",
+                "validation_references": [
+                    "execution-evidence:sha256:04d5ca7130d6597fc7e42d6c636c1990f59301bce56aeb3f47441970a8809f7c"
+                ]
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 1,
+                "candidate_revision": "git-tree-v1:ebe59230ea1136bd93061cbd87c4d35e0434d2ba:b0c513f2b51fa7e0f0a2ee83f0ca95e6b0fed67d",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:655b142363d6e6e281c6bf27f6de02f8b9f2174e6750fcf0e1e3a8743897bb2b",
+                "outcome": "pass",
+                "run_id": "run:SEC-3:1246183fbb90d5c1",
+                "stage_id": "pre-review-validation",
+                "submission_id": "deterministic:sha256:7ca48a76be805f8d440198eadf05bb53c464d464d553b09886d2db4332927acb",
+                "summary": "[OK] composer ci",
+                "task_id": "SEC-3",
+                "validation_references": [
+                    "execution-evidence:sha256:04d5ca7130d6597fc7e42d6c636c1990f59301bce56aeb3f47441970a8809f7c"
+                ]
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T02:59:33+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T02:59:33+00:00",
+                "artifact_references": [
+                    "execution-evidence:sha256:d8d02ad6947ebd964cd86a94277124db5d57988648839ee1dd4f27496f0d54be",
+                    "execution-evidence:sha256:3b2c531f8034eb374c7146aaca8c211c5f26df4a0f55940a07e4d5d7fd07688b"
+                ],
+                "candidate_revision": "git-tree-v1:ebe59230ea1136bd93061cbd87c4d35e0434d2ba:b0c513f2b51fa7e0f0a2ee83f0ca95e6b0fed67d",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:655b142363d6e6e281c6bf27f6de02f8b9f2174e6750fcf0e1e3a8743897bb2b",
+                "from_stage": "correctness-review",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-3:1246183fbb90d5c1",
+                "schema_version": "1.0",
+                "task_id": "SEC-3",
+                "to_stage": "blindspot-review",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [
+                    "execution-evidence:sha256:d8d02ad6947ebd964cd86a94277124db5d57988648839ee1dd4f27496f0d54be",
+                    "execution-evidence:sha256:3b2c531f8034eb374c7146aaca8c211c5f26df4a0f55940a07e4d5d7fd07688b"
+                ],
+                "attempt": 1,
+                "candidate_revision": "git-tree-v1:ebe59230ea1136bd93061cbd87c4d35e0434d2ba:b0c513f2b51fa7e0f0a2ee83f0ca95e6b0fed67d",
+                "context_id": "05084f94-82cd-4b64-ac27-f427e18301fe",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:655b142363d6e6e281c6bf27f6de02f8b9f2174e6750fcf0e1e3a8743897bb2b",
+                "observations": [
+                    "Adding direct test assertions for null clientIp with inner block and enforceCorrelation=false in CorrelationTest would further strengthen coverage."
+                ],
+                "outcome": "pass",
+                "run_id": "run:SEC-3:1246183fbb90d5c1",
+                "stage_id": "correctness-review",
+                "submission_id": "submission:correctness-review:1:4a71a9e2",
+                "summary": "Correctness review passed both acceptance criteria, Observe mode, null identity, and zero-score edge cases; 411 unit tests + PHPStan pass.",
+                "task_id": "SEC-3",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T03:00:39+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T03:00:39+00:00",
+                "artifact_references": [
+                    "execution-evidence:sha256:2e3ff0b3a177022296845a6d1b2941688c13ae823fa5c3b7bb5c9384ad20456e",
+                    "execution-evidence:sha256:56b2c78c789242b55ac9e2919d375b353506a1c573eef040f17c82bd23bedc85"
+                ],
+                "candidate_revision": "git-tree-v1:ebe59230ea1136bd93061cbd87c4d35e0434d2ba:b0c513f2b51fa7e0f0a2ee83f0ca95e6b0fed67d",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:655b142363d6e6e281c6bf27f6de02f8b9f2174e6750fcf0e1e3a8743897bb2b",
+                "from_stage": "blindspot-review",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-3:1246183fbb90d5c1",
+                "schema_version": "1.0",
+                "task_id": "SEC-3",
+                "to_stage": "verify",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [
+                    "execution-evidence:sha256:2e3ff0b3a177022296845a6d1b2941688c13ae823fa5c3b7bb5c9384ad20456e",
+                    "execution-evidence:sha256:56b2c78c789242b55ac9e2919d375b353506a1c573eef040f17c82bd23bedc85"
+                ],
+                "attempt": 1,
+                "candidate_revision": "git-tree-v1:ebe59230ea1136bd93061cbd87c4d35e0434d2ba:b0c513f2b51fa7e0f0a2ee83f0ca95e6b0fed67d",
+                "context_id": "6117f765-8716-4dda-b014-337f942ca85e",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:655b142363d6e6e281c6bf27f6de02f8b9f2174e6750fcf0e1e3a8743897bb2b",
+                "observations": [
+                    "Pre-existing empty-string identity ('') is not rejected and would collapse callers into one shared bucket.",
+                    "If a custom ContextAwareDecisionPolicy is ever wrapped as innerPolicy, decideForIdentity() calls decide() without forwarding ReportContext."
+                ],
+                "outcome": "pass",
+                "run_id": "run:SEC-3:1246183fbb90d5c1",
+                "stage_id": "blindspot-review",
+                "submission_id": "submission:blindspot-review:1:540cac8d",
+                "summary": "Blindspot review passed; verified SecurityMonitor dispatch, FileStorage bounds, reportOnly exclusion, and 411 unit tests + PHPStan.",
+                "task_id": "SEC-3",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T03:00:39+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T03:00:39+00:00",
+                "artifact_references": [],
+                "candidate_revision": "git-tree-v1:ebe59230ea1136bd93061cbd87c4d35e0434d2ba:b0c513f2b51fa7e0f0a2ee83f0ca95e6b0fed67d",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:655b142363d6e6e281c6bf27f6de02f8b9f2174e6750fcf0e1e3a8743897bb2b",
+                "from_stage": "verify",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-3:1246183fbb90d5c1",
+                "schema_version": "1.0",
+                "task_id": "SEC-3",
+                "to_stage": null,
+                "validation_references": [
+                    "execution-evidence:sha256:f2aa228cbe584290bc73a3d1631c099aad0aec2fc79cde382bbcfaba0ae550d4"
+                ]
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 1,
+                "candidate_revision": "git-tree-v1:ebe59230ea1136bd93061cbd87c4d35e0434d2ba:b0c513f2b51fa7e0f0a2ee83f0ca95e6b0fed67d",
+                "consistency_references": [
+                    "execution-evidence:sha256:b3dea3f41dfce31877cdd9ec6b558c1aa755883c2d7076aa18e121a9aa6b61c9"
+                ],
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:655b142363d6e6e281c6bf27f6de02f8b9f2174e6750fcf0e1e3a8743897bb2b",
+                "outcome": "pass",
+                "run_id": "run:SEC-3:1246183fbb90d5c1",
+                "stage_id": "verify",
+                "submission_id": "deterministic:sha256:03efb9b248a858652979eacfb19dda2eaf07b25c2a54f0704658365332209de3",
+                "summary": "agent-loop verify - cross-package consistency check\n\nScoped to task SEC-3: unrelated task-local drift will not fail this run.\n\n[OK] package delegates: board, learn, map, recall, review, session, workflow commands all resolve to an installed package\n[SKIP] tasks: /home/moellekenl/PhpstormProjects/php-security/.agent-loop/tasks has no *.md task files\n[OK] board: task SEC-3 and board-wide policy verified (delegated to voku/agent-kanban)\n[OK] governed run: run:SEC-3:1246183fbb90d5c1 binds active Session 2026-12-01-sec-3-r2-1d29bdbf to approved Contract revision 2\n[OK] sessions: 1 session(s) parsed, 1 active and consistent\n[OK] learning root: validated /home/moellekenl/PhpstormProjects/php-security/.agent-loop/learning (2 finding(s), 0 proposal(s), outcome/decision history parsed)\n[OK] task scope: SEC-3 has an exact task Markdown or durable Contract\n\n[OK] agent-loop verify: no drift detected.\n\n[REUSED] composer ci (pre-review-validation attempt 1 passed it on this candidate; execution-evidence:sha256:8138744673c56d0f4b4a6d11b95cff5da0934cc69debbd9b03a588b9d87569e8)",
+                "task_id": "SEC-3",
+                "validation_references": [
+                    "execution-evidence:sha256:f2aa228cbe584290bc73a3d1631c099aad0aec2fc79cde382bbcfaba0ae550d4"
+                ]
+            }
+        }
+    ],
+    "kind": "governed_execution_state",
+    "last_attention_id": null,
+    "recovery_history": [],
+    "routed_review_attention_ids": [],
+    "routed_validation_attention_ids": [],
+    "run_id": "run:SEC-3:1246183fbb90d5c1",
+    "schema_version": "1.0",
+    "task_id": "SEC-3"
+}

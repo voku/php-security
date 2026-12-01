@@ -1,0 +1,201 @@
+{
+    "disagreements": [],
+    "mode": "governed",
+    "next_action": "none",
+    "next_action_invocation": null,
+    "next_action_kind": "none",
+    "references": {
+        "approval": {
+            "approval_carried_from_revision": null,
+            "approved_at": "2026-12-01T02:33:58+00:00",
+            "approved_by": "moellekenl",
+            "authority_evidence": {
+                "status": "self_asserted"
+            },
+            "contract_revision": 1,
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "recorded_by": "antigravity",
+            "source": {
+                "path": ".agent-loop/contracts/SEC-1/contract.json",
+                "sha256": "sha256:e9715b8336e24ba96363a343240ed76fb37e08471c32a09f76b22c6a127add5a"
+            },
+            "state": "current"
+        },
+        "board": {
+            "card_id": "SEC-1",
+            "configuration": {
+                "mode": "json",
+                "source": {
+                    "path": ".agent-loop/todo/kanban.config.json",
+                    "sha256": "sha256:fd692ca300d8292276f5a3e5187c602429745d32147152f410c61b498dace4e1"
+                }
+            },
+            "lane": "READY",
+            "observation_mode": "checked",
+            "owner": "agent-kanban",
+            "revision": "b0b8581013da03dffcbe9dd1314f5c41775a93f59051adcc389e27ef178bc3a9",
+            "source": {
+                "path": ".agent-loop/todo/cards/SEC-1.md",
+                "sha256": "sha256:b0b8581013da03dffcbe9dd1314f5c41775a93f59051adcc389e27ef178bc3a9"
+            },
+            "state": "linked",
+            "status": ""
+        },
+        "contract": {
+            "acceptance_criteria": [
+                "Ordinary keys/fields like author, author_id, authorized, passed, and passport are NOT masked by default DataMasker.",
+                "Numeric and boolean sensitive JSON fields like {\"pin\":1234} or {\"otp\":987654} are masked in raw JSON strings when those keys are configured.",
+                "Mismatched XML tags like <password>secret</other> do not emit partial '</' artifacts or leak secret."
+            ],
+            "goal": "Prevent DataMasker from masking ordinary words like author or passed via PASS/AUTH prefixes, mask numeric/boolean JSON secrets, and avoid emitting partial '</' on mismatched XML closing tags.",
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "rejected_at": null,
+            "rejected_by": null,
+            "rejection_kind": null,
+            "rejection_reason": null,
+            "revision": 1,
+            "run_revision": 1,
+            "source": {
+                "path": ".agent-loop/contracts/SEC-1/contract.json",
+                "sha256": "sha256:e9715b8336e24ba96363a343240ed76fb37e08471c32a09f76b22c6a127add5a"
+            },
+            "state": "approved"
+        },
+        "edit": {
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "state": "none"
+        },
+        "execution_contract": {
+            "contract_revision": 1,
+            "contract_source": {
+                "path": ".agent-loop/contracts/SEC-1/contract.json",
+                "sha256": "sha256:e9715b8336e24ba96363a343240ed76fb37e08471c32a09f76b22c6a127add5a"
+            },
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "required": false,
+            "state": "not_required"
+        },
+        "execution_plan": {
+            "digest": "sha256:9038955bdce465bac5eacdbf7a17762a83ff13cca964c95e12133af86a2397fe",
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "path": ".agent-loop/runs/SEC-1/execution-plan.json",
+            "pipeline": {
+                "current_stage": "build",
+                "state": "in_progress"
+            },
+            "profile": "standard",
+            "source": "execution_plan",
+            "stages": [
+                "investigate",
+                "build",
+                "pre-review-validation",
+                "correctness-review",
+                "blindspot-review",
+                "verify"
+            ],
+            "state": "prepared"
+        },
+        "learning": {
+            "observation_mode": "checked",
+            "owner": "agent-learning",
+            "review_observations": [],
+            "run_id": "run:SEC-1:50542eb7cb8bfa31",
+            "state": "missing"
+        },
+        "map": {
+            "observation_mode": "checked",
+            "owner": "agent-map",
+            "path": ".agent-loop/map/php-symbols.json",
+            "snapshot": "sha256:7bf022f9323e4dea1f43c4d9bbd596753268f7bf8d87f75c247f6a5310a3188e",
+            "source": {
+                "path": ".agent-loop/map/php-symbols.json",
+                "sha256": "sha256:4fe8ffb07fb11ccabe7f00632a3a0149cc31cbf78eef70f6c3e80dda39d578ca"
+            },
+            "state": "ready"
+        },
+        "outcome_lineage": {
+            "observation_mode": "checked",
+            "owner": "agent-learning",
+            "run_id": "run:SEC-1:50542eb7cb8bfa31",
+            "state": "run_bound"
+        },
+        "recall": {
+            "bundle_sha256": "c4ff158dfd59cb3df71f84f58356d1f5e9deb80d1f36760c20f45dde848a569d",
+            "compilation_id": "compilation.SEC-1.2026-12-01-023358.9e33deb6",
+            "observation_mode": "checked",
+            "owner": "agent-recall-compiler",
+            "snapshot_sha256": "9c6e597194cd88fee3d28596a818d61ab22b9c3c5da99857bde1783885eaf2a9",
+            "source": {
+                "path": ".agent-loop/recall/SEC-1/meta.json",
+                "sha256": "sha256:be99237d5565a6d651d8d69f5b1c59b7f827de9495aaf0e7d1439025f96959f2"
+            },
+            "state": "compiled"
+        },
+        "retirement": {
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "reason": "Re-basing Contract onto committed agent-loop setup",
+            "retired_at": "2026-12-01T02:37:50+00:00",
+            "retired_by": "moellekenl",
+            "state": "retired",
+            "status": "superseded"
+        },
+        "review": {
+            "observation_mode": "checked",
+            "owner": "agent-recall-compiler",
+            "path": ".agent-loop/recall/SEC-1/reviews/SEC-1.blindspots.json",
+            "state": "missing"
+        },
+        "search_index": {
+            "observation_mode": "checked",
+            "owner": "agent-map",
+            "path": ".agent-loop/map/search.sqlite",
+            "state": "missing"
+        },
+        "session": {
+            "base_commit": "46d0ffb329a78c53c12ff83b792a2778680dee87",
+            "ephemeral": false,
+            "observation_mode": "checked",
+            "owner": "agent-session",
+            "session_id": "2026-12-01-sec-1-r1-21c5d9a8",
+            "source": {
+                "path": ".agent-loop/sessions/2026-12-01-sec-1-r1-21c5d9a8/session.json",
+                "sha256": "sha256:9fa30b7a86cd8a5b70215db7b70250e9a1fcbbf4a26de98e8880b7005e7eae14"
+            },
+            "state": "active",
+            "task_id": "SEC-1"
+        },
+        "verification": {
+            "action": "agent-loop pipeline status SEC-1 --format=json",
+            "action_invocation": {
+                "arguments": [
+                    "pipeline",
+                    "status",
+                    "SEC-1",
+                    "--format=json"
+                ],
+                "executable": "agent-loop",
+                "template": false
+            },
+            "gate": "execution_review",
+            "implementation_snapshot": "sha256:f8441f721f665f412547605ad2204d5924bdbc5eb9bb8e202c677ddad5f24494",
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "reason": "independent review pipeline is incomplete at stage build",
+            "recall_outcome_draft": null,
+            "repair_action": null,
+            "repair_invocation": null,
+            "state": "blocked",
+            "validation_failed": false
+        }
+    },
+    "run_id": "run:SEC-1:50542eb7cb8bfa31",
+    "schema_version": "1.0",
+    "state": "retired",
+    "task_id": "SEC-1"
+}

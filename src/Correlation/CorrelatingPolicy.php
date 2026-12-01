@@ -46,20 +46,7 @@ final readonly class CorrelatingPolicy implements ContextAwareDecisionPolicy
     #[\Override]
     public function decide(InspectionResult $result): Decision
     {
-        $innerDecision = $this->getInnerPolicy()->decide($result);
-        if ($innerDecision === Decision::Block) {
-            return Decision::Block;
-        }
-
-        $enforcedResult = $this->enforcedResult($result);
-        if ($this->identity !== null && $enforcedResult->score() > 0) {
-            $correlation = $this->tracker->trackInspection($this->identity, $enforcedResult);
-            if ($this->enforceCorrelation && $correlation->isExceeded) {
-                return Decision::Block;
-            }
-        }
-
-        return $innerDecision;
+        return $this->decideForIdentity($result, $this->identity);
     }
 
     /**
@@ -68,21 +55,22 @@ final readonly class CorrelatingPolicy implements ContextAwareDecisionPolicy
     #[\Override]
     public function decideWithContext(InspectionResult $result, ReportContext $context): Decision
     {
-        $innerDecision = $this->getInnerPolicy()->decide($result);
-        if ($innerDecision === Decision::Block) {
-            return Decision::Block;
-        }
+        return $this->decideForIdentity($result, $this->identity ?? $context->clientIp?->value);
+    }
 
-        $identity = $this->identity;
-        if ($identity === null && $context->clientIp !== null) {
-            $identity = $context->clientIp->value;
-        }
+    private function decideForIdentity(InspectionResult $result, ?string $identity): Decision
+    {
+        $innerDecision = $this->getInnerPolicy()->decide($result);
+
         $enforcedResult = $this->enforcedResult($result);
+        $correlationExceeded = false;
         if ($identity !== null && $enforcedResult->score() > 0) {
             $correlation = $this->tracker->trackInspection($identity, $enforcedResult);
-            if ($this->enforceCorrelation && $correlation->isExceeded) {
-                return Decision::Block;
-            }
+            $correlationExceeded = $this->enforceCorrelation && $correlation->isExceeded;
+        }
+
+        if ($innerDecision === Decision::Block || $correlationExceeded) {
+            return Decision::Block;
         }
 
         return $innerDecision;

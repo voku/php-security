@@ -34,11 +34,15 @@ enum SecurityLevel: int
 
     /**
      * Level 1: Minimal enforcement for legacy projects. Deterministic criticals + low-FP core rules only.
+     *
+     * Leaves blockIncomplete=false (incomplete or failed inspections without a blocking finding only report).
      */
     case Basic = 1;
 
     /**
      * Level 2: Balanced out-of-the-box default for web apps (WordPress, Laravel, CMS, custom PHP).
+     *
+     * Leaves blockIncomplete=false and threshold=8; use SecurityProfile::standard()->withBlockIncomplete(true) or Strict to block incomplete/failed inspections.
      */
     case Standard = 2;
 

@@ -1,0 +1,16 @@
+{
+    "attempt": 1,
+    "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:5d675c211db6ea145c9109035bda7216301bda97",
+    "contract_revision": 2,
+    "evidence_kind": "artifact",
+    "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+    "kind": "execution_evidence",
+    "recorded_at": "2026-12-01T03:10:44+00:00",
+    "reference": "execution-evidence:sha256:3485ca32632be6a82df08e59dbe3abd3e1e077451ff8d612c49b747d34bd94e0",
+    "run_id": "run:SEC-5:913fc1ad8589b39c",
+    "schema_version": "1.0",
+    "source_digest": "sha256:893083a11e4cfc9971499e22d4a09dd792ff6a63f3304207bd16261840b97cd9",
+    "source_reference": "workspace-file:tests/Unit/IntrusionDetectionSystemTest.php",
+    "stage_id": "blindspot-review",
+    "task_id": "SEC-5"
+}

@@ -23,6 +23,14 @@ final class ModernRulesTest extends TestCase
 
         // Malicious payloads
         self::assertTrue($rule->matches('; cat /etc/passwd'));
+        self::assertTrue($rule->matches(';cat${IFS}/etc/passwd'));
+        self::assertTrue($rule->matches('%3Bcat%24%7BIFS%7D%2Fetc%2Fpasswd'));
+        self::assertTrue($rule->matches("127.0.0.1\ncat\${IFS}/etc/passwd"));
+        self::assertTrue($rule->matches("127.0.0.1\nid\${IFS}-u"));
+        self::assertTrue($rule->matches('$(cat${IFS}/etc/passwd)'));
+        self::assertTrue($rule->matches('|${IFS}id${IFS}-u'));
+        self::assertTrue($rule->matches('`id${IFS}-u`'));
+        self::assertTrue($rule->matches('`id$IFS-u`'));
         self::assertTrue($rule->matches('&& ls -la'));
         self::assertTrue($rule->matches('| whoami'));
         self::assertTrue($rule->matches('$(id)'));
@@ -35,6 +43,9 @@ final class ModernRulesTest extends TestCase
         self::assertFalse($rule->matches('{"id": 1, "name": "normal"}'));
         self::assertFalse($rule->matches('id desc, select 1'));
         self::assertFalse($rule->matches('hello world'));
+        self::assertFalse($rule->matches('variable ${IFS} is not expanded here'));
+        self::assertFalse($rule->matches('| id | ${IFS} |'));
+        self::assertFalse($rule->matches('session=abc; id=${IFS}123'));
     }
 
     public function testSsrfRule(): void

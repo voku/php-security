@@ -1,0 +1,311 @@
+{
+    "attention": null,
+    "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:5d675c211db6ea145c9109035bda7216301bda97",
+    "contract_revision": 2,
+    "current_attempt": 0,
+    "current_stage_id": null,
+    "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+    "history": [
+        {
+            "accepted_at": "2026-12-01T03:07:55+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T03:07:55+00:00",
+                "artifact_references": [],
+                "candidate_revision": "27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "from_stage": "investigate",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "schema_version": "1.0",
+                "task_id": "SEC-5",
+                "to_stage": "build",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 1,
+                "candidate_revision": "27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "outcome": "completed",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "stage_id": "investigate",
+                "submission_id": "submission:investigate:1:7551054e",
+                "summary": "Inspected SecurityProfile::buildIds() (missing ?SecurityHeaders parameter) and IntrusionDetectionSystem::defaultOnAttack() (missing Cache-Control: no-store header).",
+                "task_id": "SEC-5",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T03:08:11+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T03:08:11+00:00",
+                "artifact_references": [],
+                "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:70b190b1d7449058d0188fcb53ebc21430b987ff",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "from_stage": "build",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "schema_version": "1.0",
+                "task_id": "SEC-5",
+                "to_stage": "pre-review-validation",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 1,
+                "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:70b190b1d7449058d0188fcb53ebc21430b987ff",
+                "context_id": "antigravity-builder-sec-5",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "outcome": "completed",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "stage_id": "build",
+                "submission_id": "submission:build:1:ab170fa4",
+                "summary": "Added ?SecurityHeaders $securityHeaders = null to SecurityProfile::buildIds(), emitted Cache-Control: no-store in IntrusionDetectionSystem::defaultOnAttack(), and added unit tests.",
+                "task_id": "SEC-5",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T03:08:13+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T03:08:13+00:00",
+                "artifact_references": [],
+                "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:70b190b1d7449058d0188fcb53ebc21430b987ff",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "from_stage": "pre-review-validation",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "schema_version": "1.0",
+                "task_id": "SEC-5",
+                "to_stage": "build",
+                "validation_references": [
+                    "execution-evidence:sha256:86732deb45f8da9fa2ab43d2974dbc8a4338a12358f3a463ba120fbf73e29a6e"
+                ]
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 1,
+                "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:70b190b1d7449058d0188fcb53ebc21430b987ff",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "outcome": "failed",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "stage_id": "pre-review-validation",
+                "submission_id": "deterministic:sha256:a7fd649bb78ca9dcf49c630e201fdc7eec0c08b103e79c3e011b25e9fc4f359a",
+                "summary": "[FAIL] composer ci (exit 1)\n./composer.json is valid\nPHPUnit 12.5.45 by Sebastian Bergmann and contributors.\n\nRuntime:       PHP 8.4.28\nConfiguration: /home/moellekenl/PhpstormProjects/php-security/phpunit.xml\n\n...............................................................  63 / 413 ( 15%)\n............................................................... 126 / 413 ( 30%)\n............................................................... 189 / 413 ( 45%)\n......................................................\u001b[41;37mF\u001b[0m........ 252 / 413 ( 61%)\n............................................................... 315 / 413 ( 76%)\n............................................................... 378 / 413 ( 91%)\n...................................                             413 / 413 (100%)\n\nTime: 00:00.967, Memory: 24.00 MB\n\nThere was 1 failure:\n\n1) voku\\PhpSecurity\\Tests\\Unit\\IntrusionDetectionSystemTest::testDefaultOnAttackSets403AndNoStoreWhenHeadersNotSent\nFailed asserting that an array contains 'Cache-Control: no-store'.\n\n/home/moellekenl/PhpstormProjects/php-security/tests/Unit/IntrusionDetectionSystemTest.php:130\n\n\u001b[37;41mFAILURES!\u001b[0m\n\u001b[37;41mTests: 413\u001b[0m\u001b[37;41m, Assertions: 1222\u001b[0m\u001b[37;41m, Failures: 1\u001b[0m\u001b[37;41m.\u001b[0m\nScript phpunit --testsuite unit handling the test event returned with error code 1\nScript @test was called via ci",
+                "task_id": "SEC-5",
+                "validation_references": [
+                    "execution-evidence:sha256:86732deb45f8da9fa2ab43d2974dbc8a4338a12358f3a463ba120fbf73e29a6e"
+                ]
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T03:09:01+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T03:09:01+00:00",
+                "artifact_references": [],
+                "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:5d675c211db6ea145c9109035bda7216301bda97",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "from_stage": "build",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "schema_version": "1.0",
+                "task_id": "SEC-5",
+                "to_stage": "pre-review-validation",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 2,
+                "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:5d675c211db6ea145c9109035bda7216301bda97",
+                "context_id": "antigravity-builder-sec-5-attempt2",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "outcome": "completed",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "stage_id": "build",
+                "submission_id": "submission:build:2:1c8d0c3e",
+                "summary": "Added injectable headerSender callback to IntrusionDetectionSystem (defaulting to header()) so testDefaultOnAttackSets403AndNoStoreWhenHeadersNotSent deterministically asserts 403 and Cache-Control: no-store without Xdebug.",
+                "task_id": "SEC-5",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T03:09:04+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T03:09:04+00:00",
+                "artifact_references": [],
+                "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:5d675c211db6ea145c9109035bda7216301bda97",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "from_stage": "pre-review-validation",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "schema_version": "1.0",
+                "task_id": "SEC-5",
+                "to_stage": "correctness-review",
+                "validation_references": [
+                    "execution-evidence:sha256:25fd4307952d2883ff82a08b0c3a4183a87446499b69c505a45ca6b78dca2e58"
+                ]
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 2,
+                "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:5d675c211db6ea145c9109035bda7216301bda97",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "outcome": "pass",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "stage_id": "pre-review-validation",
+                "submission_id": "deterministic:sha256:8f2415eb34d28fabd8ebc34c48ed556ccf47acd6de34a1cd643fb571e2a853b8",
+                "summary": "[OK] composer ci",
+                "task_id": "SEC-5",
+                "validation_references": [
+                    "execution-evidence:sha256:25fd4307952d2883ff82a08b0c3a4183a87446499b69c505a45ca6b78dca2e58"
+                ]
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T03:09:40+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T03:09:40+00:00",
+                "artifact_references": [
+                    "execution-evidence:sha256:38ad6a0150153a322b2554f7a00af8150368ef90d2bb0e121b679e40554e2a1f",
+                    "execution-evidence:sha256:1caef0ebed9e740a7e3c2bda77e30998d25b9ed8754f48348a1cc8c081394d30",
+                    "execution-evidence:sha256:bde5175b787345c7721bd3209751b610173fae3fafc25ea8106c4d562d6e9a60",
+                    "execution-evidence:sha256:a3af40444c26fb6c742e122819785aafd650b8fc5a8ac62d828a182f9e28b413"
+                ],
+                "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:5d675c211db6ea145c9109035bda7216301bda97",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "from_stage": "correctness-review",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "schema_version": "1.0",
+                "task_id": "SEC-5",
+                "to_stage": "blindspot-review",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [
+                    "execution-evidence:sha256:38ad6a0150153a322b2554f7a00af8150368ef90d2bb0e121b679e40554e2a1f",
+                    "execution-evidence:sha256:1caef0ebed9e740a7e3c2bda77e30998d25b9ed8754f48348a1cc8c081394d30",
+                    "execution-evidence:sha256:bde5175b787345c7721bd3209751b610173fae3fafc25ea8106c4d562d6e9a60",
+                    "execution-evidence:sha256:a3af40444c26fb6c742e122819785aafd650b8fc5a8ac62d828a182f9e28b413"
+                ],
+                "attempt": 1,
+                "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:5d675c211db6ea145c9109035bda7216301bda97",
+                "context_id": "3605e771-96ad-4896-81bf-d543e100e687",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "observations": [
+                    "defaultOnAttack() checks !headers_sent() without checking PHP_SAPI === 'cli', whereas SecurityHeaders::send() skips CLI."
+                ],
+                "outcome": "pass",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "stage_id": "correctness-review",
+                "submission_id": "submission:correctness-review:1:6ef3eade",
+                "summary": "Correctness review passed: SecurityProfile::buildIds() forwards SecurityHeaders, defaultOnAttack() sends 403 and Cache-Control: no-store before output, backward compatibility preserved, 413 unit tests + PHPStan pass.",
+                "task_id": "SEC-5",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T03:10:44+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T03:10:44+00:00",
+                "artifact_references": [
+                    "execution-evidence:sha256:da22be1bc0e6c546e3219eb59c8a00614e6bac812cc1381e4e5a7355a80c2fb3",
+                    "execution-evidence:sha256:ada8310abec57319f3d67cffe87642857817fc3fc48aa914cd3d7ffebd292a6c",
+                    "execution-evidence:sha256:73ed0d725ce81fce6f4361ac2d57bd56dfce0e2acf45ccc251a8604fa66c4da3",
+                    "execution-evidence:sha256:3485ca32632be6a82df08e59dbe3abd3e1e077451ff8d612c49b747d34bd94e0"
+                ],
+                "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:5d675c211db6ea145c9109035bda7216301bda97",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "from_stage": "blindspot-review",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "schema_version": "1.0",
+                "task_id": "SEC-5",
+                "to_stage": "verify",
+                "validation_references": []
+            },
+            "result": {
+                "artifact_references": [
+                    "execution-evidence:sha256:da22be1bc0e6c546e3219eb59c8a00614e6bac812cc1381e4e5a7355a80c2fb3",
+                    "execution-evidence:sha256:ada8310abec57319f3d67cffe87642857817fc3fc48aa914cd3d7ffebd292a6c",
+                    "execution-evidence:sha256:73ed0d725ce81fce6f4361ac2d57bd56dfce0e2acf45ccc251a8604fa66c4da3",
+                    "execution-evidence:sha256:3485ca32632be6a82df08e59dbe3abd3e1e077451ff8d612c49b747d34bd94e0"
+                ],
+                "attempt": 1,
+                "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:5d675c211db6ea145c9109035bda7216301bda97",
+                "context_id": "49b26794-d34f-456d-948c-7e15b412dfa6",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "observations": [
+                    "defaultOnAttack() replaces Cache-Control via header() default replace=true without touching Expires/Pragma if custom-configured."
+                ],
+                "outcome": "pass",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "stage_id": "blindspot-review",
+                "submission_id": "submission:blindspot-review:1:ede8192b",
+                "summary": "Blindspot review passed across SecurityHeaders::send() interaction, non-final subclass compatibility, exitAfterAttack=false, and PHPStan strict-rules.",
+                "task_id": "SEC-5",
+                "validation_references": []
+            }
+        },
+        {
+            "accepted_at": "2026-12-01T03:10:44+00:00",
+            "handoff": {
+                "accepted_at": "2026-12-01T03:10:44+00:00",
+                "artifact_references": [],
+                "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:5d675c211db6ea145c9109035bda7216301bda97",
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "from_stage": "verify",
+                "kind": "execution_handoff",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "schema_version": "1.0",
+                "task_id": "SEC-5",
+                "to_stage": null,
+                "validation_references": [
+                    "execution-evidence:sha256:4c0783553985a9595ac5923ba152d74488ecae3ba7bcf6d36ad2a6e263018c57"
+                ]
+            },
+            "result": {
+                "artifact_references": [],
+                "attempt": 1,
+                "candidate_revision": "git-tree-v1:27d0aa5b62940d0d7eebedc216ee9b148f9cdd7d:5d675c211db6ea145c9109035bda7216301bda97",
+                "consistency_references": [
+                    "execution-evidence:sha256:4fbf846f57c15c2c314d52515c9c8a088e8e62c18a58e52584596629a75de628"
+                ],
+                "contract_revision": 2,
+                "execution_plan_digest": "sha256:141bc9b447ab96a895f1d6904466a1a821a700f8d8adc7ea6aec8d9468e27cd3",
+                "outcome": "pass",
+                "run_id": "run:SEC-5:913fc1ad8589b39c",
+                "stage_id": "verify",
+                "submission_id": "deterministic:sha256:576ed96a97a80cb56c611292f845c8f68ce38a4665e7635b828e1552f4d70a89",
+                "summary": "agent-loop verify - cross-package consistency check\n\nScoped to task SEC-5: unrelated task-local drift will not fail this run.\n\n[OK] package delegates: board, learn, map, recall, review, session, workflow commands all resolve to an installed package\n[SKIP] tasks: /home/moellekenl/PhpstormProjects/php-security/.agent-loop/tasks has no *.md task files\n[OK] board: task SEC-5 and board-wide policy verified (delegated to voku/agent-kanban)\n[OK] governed run: run:SEC-5:913fc1ad8589b39c binds active Session 2026-12-01-sec-5-r2-0d8cc1cc to approved Contract revision 2\n[OK] sessions: 1 session(s) parsed, 1 active and consistent\n[OK] learning root: validated /home/moellekenl/PhpstormProjects/php-security/.agent-loop/learning (4 finding(s), 0 proposal(s), outcome/decision history parsed)\n[OK] task scope: SEC-5 has an exact task Markdown or durable Contract\n\n[OK] agent-loop verify: no drift detected.\n\n[REUSED] composer ci (pre-review-validation attempt 2 passed it on this candidate; execution-evidence:sha256:6a4800d54f3c97d34379f48a3c367034f4f1b6d68bb4ec631606e16db30402d3)",
+                "task_id": "SEC-5",
+                "validation_references": [
+                    "execution-evidence:sha256:4c0783553985a9595ac5923ba152d74488ecae3ba7bcf6d36ad2a6e263018c57"
+                ]
+            }
+        }
+    ],
+    "kind": "governed_execution_state",
+    "last_attention_id": null,
+    "recovery_history": [],
+    "routed_review_attention_ids": [],
+    "routed_validation_attention_ids": [],
+    "run_id": "run:SEC-5:913fc1ad8589b39c",
+    "schema_version": "1.0",
+    "task_id": "SEC-5"
+}

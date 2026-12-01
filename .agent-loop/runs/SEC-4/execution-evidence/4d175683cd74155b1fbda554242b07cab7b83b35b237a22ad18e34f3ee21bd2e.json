@@ -1,0 +1,16 @@
+{
+    "attempt": 1,
+    "candidate_revision": "git-tree-v1:239d1459a0cadd8dbe6b1c965dd1b4608afcf45b:28ee380ee1910e8dfa9cd2754429777a2757354d",
+    "contract_revision": 2,
+    "evidence_kind": "artifact",
+    "execution_plan_digest": "sha256:747510938440c65c7b3abf5171cd73af6b48a55ce880e08ad2db41f716d4c199",
+    "kind": "execution_evidence",
+    "recorded_at": "2026-12-01T03:02:30+00:00",
+    "reference": "execution-evidence:sha256:4d175683cd74155b1fbda554242b07cab7b83b35b237a22ad18e34f3ee21bd2e",
+    "run_id": "run:SEC-4:aacc22f7b2515120",
+    "schema_version": "1.0",
+    "source_digest": "sha256:b4ad90766ee463a590ea218b72ba20b6461907b2643774b2ef3fc15e43b53bd1",
+    "source_reference": "workspace-file:tests/Corpus/malicious.json",
+    "stage_id": "correctness-review",
+    "task_id": "SEC-4"
+}

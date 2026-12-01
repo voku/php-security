@@ -218,4 +218,77 @@ final class DataMaskerTest extends TestCase
         self::assertSame('{"password":"XXX","other":"visible"}', (new DataMasker())->mask($json));
     }
 
+    public function testWordBoundaryPreventsMaskingOrdinaryWordsWithPassOrAuthPrefixes(): void
+    {
+        $masker = new DataMasker();
+
+        $input = [
+            'author' => 'Alice',
+            'AUTHOR' => 'Alice',
+            'author_id' => 42,
+            'authorized' => true,
+            'passed' => 'yes',
+            'passport' => 'DE123456',
+            'auth' => 'secret-auth',
+            'auth_token' => 'tok',
+            'authToken' => 'tok2',
+            'passphrase' => 'correct-horse-battery-staple',
+        ];
+        self::assertSame([
+            'author' => 'Alice',
+            'AUTHOR' => 'Alice',
+            'author_id' => 42,
+            'authorized' => true,
+            'passed' => 'yes',
+            'passport' => 'DE123456',
+            'auth' => 'XXX',
+            'auth_token' => 'XXX',
+            'authToken' => 'XXX',
+            'passphrase' => 'XXX',
+        ], $masker->mask($input));
+
+        self::assertSame(
+            '{"author":"Alice","AUTHOR":"Alice","passed":true,"authToken":"XXX"}',
+            $masker->mask('{"author":"Alice","AUTHOR":"Alice","passed":true,"authToken":"secret"}'),
+        );
+        self::assertSame(
+            'author="Alice" passed="yes" auth_token="XXX" --password="XXX" -auth-token="XXX" DB_PASSWORD="XXX" MYSQL_PWD="XXX" --db_password="XXX"',
+            $masker->mask('author="Alice" passed="yes" auth_token="secret" --password="secret" -auth-token="secret" DB_PASSWORD="secret" MYSQL_PWD="secret" --db_password="secret"'),
+        );
+        self::assertSame(
+            ['AUTHKey' => 'XXX', 'PASSWORDHASH' => 'XXX', 'SECRETKEY' => 'XXX'],
+            $masker->mask(['AUTHKey' => 'v1', 'PASSWORDHASH' => 'v2', 'SECRETKEY' => 'v3']),
+        );
+        self::assertSame(
+            "Array\n(\n    [author] => Alice\n    [passed] => yes\n    [authToken] => XXX\n)\n",
+            $masker->mask(\print_r(['author' => 'Alice', 'passed' => 'yes', 'authToken' => 'secret'], true)),
+        );
+        self::assertSame(
+            '<author>Alice</author><password>XXX</other><password_confirmation>XXX</password_confirmation><authToken>XXX</authToken>',
+            $masker->mask('<author>Alice</author><password>secret</other><password_confirmation>secret</password_confirmation><authToken>secret</authToken>'),
+        );
+    }
+
+    public function testLargeJsonAndPrintRInputsDoNotHitPcreLimits(): void
+    {
+        $masker = new DataMasker();
+        $longSecret = \str_repeat('a\\"', 6000);
+        $json = '{"user":"alice","password":"' . $longSecret . '"}';
+        self::assertSame('{"user":"alice","password":"XXX"}', $masker->mask($json));
+
+        $padded = '[' . \str_repeat(' ', 30_000) . 'password => 123';
+        self::assertSame($padded, $masker->mask($padded));
+    }
+
+    public function testJsonNonStringSensitiveValuesAreMasked(): void
+    {
+        $strict = DataMasker::createStrict();
+
+        $json = '{"pin": 1234, "otp": 987654, "secret": true, "token": null, "count": 5}';
+        self::assertSame(
+            '{"pin": "XXX", "otp": "XXX", "secret": "XXX", "token": "XXX", "count": 5}',
+            $strict->mask($json),
+        );
+    }
+
 }

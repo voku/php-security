@@ -1,0 +1,214 @@
+{
+    "disagreements": [],
+    "mode": "governed",
+    "next_action": "none",
+    "next_action_invocation": null,
+    "next_action_kind": "none",
+    "references": {
+        "approval": {
+            "approval_carried_from_revision": null,
+            "approved_at": "2026-12-01T02:38:01+00:00",
+            "approved_by": "moellekenl",
+            "authority_evidence": {
+                "status": "self_asserted"
+            },
+            "contract_revision": 2,
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "recorded_by": "antigravity",
+            "source": {
+                "path": ".agent-loop/contracts/SEC-1/contract.json",
+                "sha256": "sha256:570f3e889967a5a9d58e372d8816645da69b1ef1931126cbbd8847390fab9369"
+            },
+            "state": "current"
+        },
+        "board": {
+            "card_id": "SEC-1",
+            "configuration": {
+                "mode": "json",
+                "source": {
+                    "path": ".agent-loop/todo/kanban.config.json",
+                    "sha256": "sha256:fd692ca300d8292276f5a3e5187c602429745d32147152f410c61b498dace4e1"
+                }
+            },
+            "lane": "READY",
+            "observation_mode": "checked",
+            "owner": "agent-kanban",
+            "revision": "b0b8581013da03dffcbe9dd1314f5c41775a93f59051adcc389e27ef178bc3a9",
+            "source": {
+                "path": ".agent-loop/todo/cards/SEC-1.md",
+                "sha256": "sha256:b0b8581013da03dffcbe9dd1314f5c41775a93f59051adcc389e27ef178bc3a9"
+            },
+            "state": "linked",
+            "status": ""
+        },
+        "closure": {
+            "amendment_action": "agent-loop workflow plan SEC-1 --by <planner> --file <task-context-file> --goal <goal> --validation <command> --supersede",
+            "contract_revision": 2,
+            "implementation_snapshot": "sha256:3e7fcc34bb5a36eabb712f6530bc04e67665f4f6cafba20694feba59188f5883",
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "run_id": "run:SEC-1:dd5ea784bb702343",
+            "source": {
+                "path": ".agent-loop/runs/SEC-1/verification.json",
+                "sha256": "sha256:ede49777f33b05dab34de5b696fe95a0e58a213087326c343962aacd261d87f0"
+            },
+            "state": "closed"
+        },
+        "contract": {
+            "acceptance_criteria": [
+                "Ordinary keys/fields like author, author_id, authorized, passed, and passport are NOT masked by default DataMasker.",
+                "Numeric and boolean sensitive JSON fields like {\"pin\":1234} or {\"otp\":987654} are masked in raw JSON strings when those keys are configured.",
+                "Mismatched XML tags like <password>secret</other> do not emit partial '</' artifacts or leak secret."
+            ],
+            "goal": "Prevent DataMasker from masking ordinary words like author or passed via PASS/AUTH prefixes, mask numeric/boolean JSON secrets, and avoid emitting partial '</' on mismatched XML closing tags.",
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "rejected_at": null,
+            "rejected_by": null,
+            "rejection_kind": null,
+            "rejection_reason": null,
+            "revision": 2,
+            "run_revision": 2,
+            "source": {
+                "path": ".agent-loop/contracts/SEC-1/contract.json",
+                "sha256": "sha256:570f3e889967a5a9d58e372d8816645da69b1ef1931126cbbd8847390fab9369"
+            },
+            "state": "approved"
+        },
+        "edit": {
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "state": "none"
+        },
+        "execution_contract": {
+            "contract_revision": 2,
+            "contract_source": {
+                "path": ".agent-loop/contracts/SEC-1/contract.json",
+                "sha256": "sha256:570f3e889967a5a9d58e372d8816645da69b1ef1931126cbbd8847390fab9369"
+            },
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "required": false,
+            "state": "not_required"
+        },
+        "execution_plan": {
+            "digest": "sha256:62a60a69f54ea6256d4168042a54d6d2881797265e2297abc094e852b31a7c2e",
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "path": ".agent-loop/runs/SEC-1/execution-plan.json",
+            "pipeline": {
+                "state": "complete"
+            },
+            "profile": "standard",
+            "source": "execution_plan",
+            "stages": [
+                "investigate",
+                "build",
+                "pre-review-validation",
+                "correctness-review",
+                "blindspot-review",
+                "verify"
+            ],
+            "state": "prepared"
+        },
+        "learning": {
+            "decided_at": "2026-12-01T02:53:17+00:00",
+            "decided_by": "antigravity",
+            "decision": "findings_recorded",
+            "observation_mode": "checked",
+            "owner": "agent-learning",
+            "run_id": "run:SEC-1:dd5ea784bb702343",
+            "source": {
+                "path": ".agent-loop/learning/history/run-learning/941ffb263e0e2b7a518dee04e22059e6004db585af1ffe45b99e2d6e8cf86c02.json",
+                "sha256": "sha256:237f640b5d7b9254a33a370a1fa21641521ae5ca097fbeb81b24224ee9121262"
+            },
+            "state": "decided"
+        },
+        "map": {
+            "observation_mode": "checked",
+            "owner": "agent-map",
+            "path": ".agent-loop/map/php-symbols.json",
+            "snapshot": "sha256:7bf022f9323e4dea1f43c4d9bbd596753268f7bf8d87f75c247f6a5310a3188e",
+            "source": {
+                "path": ".agent-loop/map/php-symbols.json",
+                "sha256": "sha256:4fe8ffb07fb11ccabe7f00632a3a0149cc31cbf78eef70f6c3e80dda39d578ca"
+            },
+            "stale_entries": [
+                {
+                    "path": "src/Sanitization/DataMasker.php",
+                    "reason": "hash"
+                },
+                {
+                    "path": "tests/Unit/DataMaskerTest.php",
+                    "reason": "hash"
+                }
+            ],
+            "stale_entries_count": 2,
+            "state": "stale"
+        },
+        "outcome_lineage": {
+            "observation_mode": "checked",
+            "owner": "agent-learning",
+            "run_id": "run:SEC-1:dd5ea784bb702343",
+            "state": "run_bound"
+        },
+        "recall": {
+            "bundle_sha256": "b02fef418da53d584fc47358c58da1bda37e930b8f9cb17131306858fba0efab",
+            "compilation_id": "compilation.SEC-1.2026-12-01-023801.04299aa1",
+            "observation_mode": "checked",
+            "owner": "agent-recall-compiler",
+            "snapshot_sha256": "63d91dcfbab70768927ed478153586433e8454bee5c5715cb0f81027028cf779",
+            "source": {
+                "path": ".agent-loop/recall/SEC-1/meta.json",
+                "sha256": "sha256:efcddb587584889fc9bf35de62f6e512c8cc3bd729021475c35331a9c5b59243"
+            },
+            "state": "compiled"
+        },
+        "review": {
+            "observation_mode": "checked",
+            "owner": "agent-recall-compiler",
+            "source": {
+                "path": ".agent-loop/recall/SEC-1/reviews/SEC-1.blindspots.json",
+                "sha256": "sha256:898711ab74fa679a8c96e5896872c75004fba32134f7f6821e03ff2a8f04a19d"
+            },
+            "state": "warn"
+        },
+        "search_index": {
+            "observation_mode": "checked",
+            "owner": "agent-map",
+            "path": ".agent-loop/map/search.sqlite",
+            "state": "unavailable"
+        },
+        "session": {
+            "base_commit": "2012ac559bd541f4e2f16395358f64fd0f5e3b8b",
+            "ephemeral": false,
+            "observation_mode": "checked",
+            "owner": "agent-session",
+            "session_id": "2026-12-01-sec-1-r2-9bc57b4a",
+            "source": {
+                "path": ".agent-loop/sessions/2026-12-01-sec-1-r2-9bc57b4a/session.json",
+                "sha256": "sha256:88bde47ae153d0d7aae0bf05d652ac489f8a9752394b71eaab7a444c3078476d"
+            },
+            "state": "done",
+            "task_id": "SEC-1"
+        },
+        "verification": {
+            "contract_revision": 2,
+            "implementation_snapshot": "sha256:3e7fcc34bb5a36eabb712f6530bc04e67665f4f6cafba20694feba59188f5883",
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "run_id": "run:SEC-1:dd5ea784bb702343",
+            "source": {
+                "path": ".agent-loop/runs/SEC-1/verification.json",
+                "sha256": "sha256:ede49777f33b05dab34de5b696fe95a0e58a213087326c343962aacd261d87f0"
+            },
+            "source_session_id": "2026-12-01-sec-1-r2-9bc57b4a",
+            "state": "passed"
+        }
+    },
+    "run_id": "run:SEC-1:dd5ea784bb702343",
+    "schema_version": "1.0",
+    "state": "complete",
+    "task_id": "SEC-1"
+}

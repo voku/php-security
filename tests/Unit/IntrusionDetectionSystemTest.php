@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace voku\PhpSecurity\Tests\Unit;
 
 use PHPUnit\Framework\Attributes\BackupGlobals;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use voku\PhpSecurity\Detection\Exclusion;
@@ -98,6 +99,37 @@ final class IntrusionDetectionSystemTest extends TestCase
 
         self::assertFalse($result);
         self::assertTrue($exitCalled);
+        self::assertStringContainsString('Security violation detected', $output);
+    }
+
+    #[BackupGlobals(true)]
+    #[RunInSeparateProcess]
+    public function testDefaultOnAttackSets403AndNoStoreWhenHeadersNotSent(): void
+    {
+        $_GET = ['q' => "1 or 1=1 \0"];
+        $_POST = [];
+        $_COOKIE = [];
+        $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+
+        $exitCalled = false;
+        $sentHeaders = [];
+        $ids = new IntrusionDetectionSystem(
+            exitHandler: static function () use (&$exitCalled): void {
+                $exitCalled = true;
+            },
+            headerSender: static function (string $header) use (&$sentHeaders): void {
+                $sentHeaders[] = $header;
+            },
+        );
+
+        \ob_start();
+        $result = $ids->protection(exitAfterAttack: true);
+        $output = (string) \ob_get_clean();
+
+        self::assertFalse($result);
+        self::assertTrue($exitCalled);
+        self::assertSame(403, \http_response_code());
+        self::assertSame(['Cache-Control: no-store'], $sentHeaders);
         self::assertStringContainsString('Security violation detected', $output);
     }
 

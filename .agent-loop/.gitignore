@@ -1,0 +1,6 @@
+/map/
+/recall/
+/sessions/
+/edit/
+*.lock
+/tool-inventory.json

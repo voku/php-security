@@ -20,6 +20,7 @@ final readonly class DataMasker
     public const array DEFAULT_CREDENTIAL_KEYS = [
         'UNICODEPWD',
         'PASSWORD',
+        'PASSPHRASE',
         'PASSWD',
         'PWD',
         'SECRET',
@@ -150,14 +151,20 @@ final readonly class DataMasker
         private bool $maskAutonomousValues = false,
     ) {
         $map = [];
-        $escaped = [];
+        $shortEscaped = [];
+        $longEscaped = [];
         foreach ($this->sensitiveKeys as $key) {
             if ($key === '') {
                 continue;
             }
             $upper = \strtoupper($key);
             $map[$upper] = true;
-            $escaped[] = \preg_quote($key, '#');
+            $quoted = \preg_quote($key, '#');
+            if (\strlen($key) <= 4) {
+                $shortEscaped[] = $quoted;
+            } else {
+                $longEscaped[] = $quoted;
+            }
         }
 
         $this->sensitiveKeyMap = $map;
@@ -167,25 +174,35 @@ final readonly class DataMasker
         // Replacement strings interpret dollar signs and backslashes as backreferences.
         $literalMask = \str_replace(['\\', '$'], ['\\\\', '\\$'], $this->mask);
 
-        if ($escaped !== []) {
-            $sensitiveValuesStr = \implode('|', $escaped);
-            $this->sensitiveKeyRegex = '/^(?:' . $sensitiveValuesStr . ')(?:_|-|[A-Z0-9])*$/i';
+        $keyAlternatives = [];
+        // Short prefixes like PASS/AUTH/PIN/PAN require a separator, digit, or camelCase transition to avoid masking ordinary words (e.g. author, passed, ping).
+        $shortSuffix = '(?-i:(?:(?:_|-|[0-9]|(?<=[a-z])[A-Z]|(?<=[A-Z])[A-Z][a-z])[A-Za-z0-9_-]*)?)';
+        if ($shortEscaped !== []) {
+            $keyAlternatives[] = '(?:' . \implode('|', $shortEscaped) . ')' . $shortSuffix;
+        }
+        if ($longEscaped !== []) {
+            $keyAlternatives[] = '(?:' . \implode('|', $longEscaped) . ')[A-Za-z0-9_-]*';
+        }
+
+        if ($keyAlternatives !== []) {
+            $keyPattern = '(?:' . \implode('|', $keyAlternatives) . ')';
+            $this->sensitiveKeyRegex = '#^' . $keyPattern . '$#i';
 
             $patterns = [
                 // replace credentials in XML tags, handling both well-formed and malformed tags
-                '#<(?<start_tag>(?<inner_tag>(?:' . $sensitiveValuesStr . '))( [^>]{0,256})?)>([^<]{1,8192})(</(?<end_tag>\2>)?)?#uis',
+                '#<(?<start_tag>(?<inner_tag>' . $keyPattern . ')(?:\s[^>]{0,256})?)>([^<]{1,8192})(</(?<end_tag>\2>)?)?#uis',
                 // replace credentials in URL parameters
-                '#(?<url_param>[&?](' . $sensitiveValuesStr . '))=[^&\\n<>]*#uis',
+                '#(?<url_param>[&?]' . $keyPattern . ')=[^&\\n<>]*#uis',
                 // replace credentials in `print_r` calls (bounded to avoid catastrophic backtracking)
-                '#(?<start_php_array>\[\s*[^\]]{0,128}?(?:' . $sensitiveValuesStr . ')[^\]]{0,128}?\]\s*=>\s*)(.+?)(?<end_php_array>\r?\n|\[|\))#uis',
-                // replace credentials in JSON-like strings
-                '#(?<json_key>"(?:' . $sensitiveValuesStr . ')(?:_|-|[A-Z0-9])*"\s*:\s*)"(?:[^"\\\\]|\\\\.)*"#uis',
-                // replace credentials in command-line or configuration strings
-                '#(?<cli_param>(?:' . $sensitiveValuesStr . ')(?:_|-|[A-Z0-9])*)="(?:[^"\\\\]|\\\\.)*"#uis',
+                '#(?<start_php_array>\[[^\]\r\n]{0,128}?(?<![A-Za-z])' . $keyPattern . '(?![A-Za-z])[^\]\r\n]{0,128}?\]\s*+=>\s*+)(.+?)(?<end_php_array>\r?\n|\[|\))#uis',
+                // replace credentials in JSON-like strings (strings, numbers, booleans, null; possessive to avoid PCRE2 JIT stack overflow)
+                '#(?<json_key>"' . $keyPattern . '"\s*+:\s*+)(?:"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"|(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)(?![A-Za-z0-9_]))#uis',
+                // replace credentials in command-line or configuration strings (allows --flag="secret" and DB_PASSWORD="secret")
+                '#(?<cli_param>(?<![A-Za-z0-9])' . $keyPattern . ')="[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"#uis',
             ];
 
             $replacements = [
-                '<$2$3>' . $literalMask . '$5', // XML tag masking
+                '<$1>' . $literalMask . '$4', // XML tag masking
                 '$1=' . $literalMask, // URL parameter masking
                 '$1' . $literalMask . '$3', // print_r output masking
                 '$1"' . $literalMask . '"', // JSON-like string masking

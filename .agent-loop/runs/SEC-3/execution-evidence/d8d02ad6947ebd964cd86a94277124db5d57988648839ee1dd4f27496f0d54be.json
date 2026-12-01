@@ -1,0 +1,16 @@
+{
+    "attempt": 1,
+    "candidate_revision": "git-tree-v1:ebe59230ea1136bd93061cbd87c4d35e0434d2ba:b0c513f2b51fa7e0f0a2ee83f0ca95e6b0fed67d",
+    "contract_revision": 2,
+    "evidence_kind": "artifact",
+    "execution_plan_digest": "sha256:655b142363d6e6e281c6bf27f6de02f8b9f2174e6750fcf0e1e3a8743897bb2b",
+    "kind": "execution_evidence",
+    "recorded_at": "2026-12-01T02:59:33+00:00",
+    "reference": "execution-evidence:sha256:d8d02ad6947ebd964cd86a94277124db5d57988648839ee1dd4f27496f0d54be",
+    "run_id": "run:SEC-3:1246183fbb90d5c1",
+    "schema_version": "1.0",
+    "source_digest": "sha256:f6902b049ee6b92c1d3e28865687b2b42aed76625698581da15da9b737eead38",
+    "source_reference": "workspace-file:src/Correlation/CorrelatingPolicy.php",
+    "stage_id": "correctness-review",
+    "task_id": "SEC-3"
+}

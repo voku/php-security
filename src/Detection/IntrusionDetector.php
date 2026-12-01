@@ -89,7 +89,7 @@ final readonly class IntrusionDetector
         }
         if ($heuristicIds !== []) {
             foreach (self::PASSWORD_FIELDS as $field) {
-                $exclusions[] = Exclusion::field($field, $heuristicIds, InputSource::Body);
+                $exclusions[] = Exclusion::fieldName($field, $heuristicIds, InputSource::Body);
             }
         }
 

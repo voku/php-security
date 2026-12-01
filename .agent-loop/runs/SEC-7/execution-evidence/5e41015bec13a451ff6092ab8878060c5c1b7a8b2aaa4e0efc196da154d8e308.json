@@ -1,0 +1,16 @@
+{
+    "attempt": 1,
+    "candidate_revision": "git-tree-v1:46d0ffb329a78c53c12ff83b792a2778680dee87:884c0dca64825aafdbf95e96ed62971e3c355684",
+    "contract_revision": 1,
+    "evidence_kind": "artifact",
+    "execution_plan_digest": "sha256:955956c8496d990f7e0220801bc8dad1fe937dd47e9481cce3b63a7a3c6cb41e",
+    "kind": "execution_evidence",
+    "recorded_at": "2026-12-01T09:37:28+00:00",
+    "reference": "execution-evidence:sha256:5e41015bec13a451ff6092ab8878060c5c1b7a8b2aaa4e0efc196da154d8e308",
+    "run_id": "run:SEC-7:f952610cce3f58ad",
+    "schema_version": "1.0",
+    "source_digest": "sha256:6c1abde03de65c9b699ae1b63cb2a1cd278e555099b05a84df32790bc63b6596",
+    "source_reference": "workspace-file:tests/Unit/Fail2banTest.php",
+    "stage_id": "blindspot-review",
+    "task_id": "SEC-7"
+}

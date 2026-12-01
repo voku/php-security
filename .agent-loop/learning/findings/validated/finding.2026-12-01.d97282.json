@@ -1,0 +1,30 @@
+{
+    "id": "finding.2026-12-01.d97282",
+    "task_id": "SEC-1",
+    "session": "2026-12-01-sec-1-r2-9bc57b4a",
+    "created_at": "2026-12-01T02:53:17+00:00",
+    "created_by": "antigravity",
+    "scope": [
+        "src/Sanitization/DataMasker.php",
+        "tests/Unit/DataMaskerTest.php",
+        "tests/Unit/SecurityAuditTest.php"
+    ],
+    "observation": "Alternating quoted-string PCRE2 regexes like \"(?:[^\"\\\\]|\\\\.)*\" exhaust the JIT stack on ~10KB JSON/CLI strings, and overlapping \\s*[^\\]]{0,128}? backtracks on 30KB spaces, causing DataMasker::mask() to return 'XXX' for the whole payload.",
+    "evidence": [
+        {
+            "type": "test_result",
+            "command": "composer ci",
+            "summary": "Reused, not executed: recorded passed with exit code 0 for implementation sha256:3e7fcc34bb5a36eabb712f6530bc04e67665f4f6cafba20694feba59188f5883 by agent-loop.finish.reused. reused, not executed: pre-review-validation attempt 3 passed it on the accepted candidate and the identity is unchanged (execution-evidence:sha256:2708adbd1cecb05d50374d489b0ea00c0d799f4471b270eda17a48b96f44a228)"
+        },
+        {
+            "type": "manual_verification",
+            "summary": "Exact blind-spot report acknowledged: sha256:898711ab74fa679a8c96e5896872c75004fba32134f7f6821e03ff2a8f04a19d."
+        }
+    ],
+    "hypothesis": "Replacing alternating character-or-escape loops with possessive \"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\" and bounding bracket scans to [^\\]\\r\\n]{0,128}? eliminates PCRE2 JIT recursion and backtracking.",
+    "validated_conclusion": "Verified via PHPUnit DataMaskerTest::testLargeJsonAndPrintRInputsDoNotHitPcreLimits() and 200KB PCRE2 probes with PREG_NO_ERROR.",
+    "confidence": "high",
+    "validation_status": "validated",
+    "status": "validated",
+    "sensitivity": "internal"
+}

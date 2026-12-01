@@ -27,36 +27,38 @@ final class SqlInjectionRule implements Rule
      */
     public const array TAUTOLOGY_PATTERNS = [
         // quote breakout followed by logical operator: ' OR x = y
-        '/[\'"`]\s*\)*\s*(?:or|and|xor|\|\||&&)\s*(?:not\s+)?\(*\s*[\'"`]?\w{1,64}[\'"`]?\s*(?:=|<>|!=|<|>|\blike\b|\bis\b|\bin\b)/i',
+        '/[\'"`]\s*+\)*+\s*+(?:or|and|xor|\|\||&&)\s*+(?:not\s++)?\(*+\s*+[\'"`]?\w{1,64}+[\'"`]?\s*+(?:=|<>|!=|<|>|\blike\b|\bis\b|\bin\b)/i',
+        // quote breakout followed by scalar subquery or blind SQLi character extraction: ' OR (SELECT 1)=1, ' AND ASCII(SUBSTRING(...))
+        '/[\'"`]\s*+\)*+\s*+(?:or|and|xor|\|\||&&)\s*+(?:\(?\s*+select\b|\b(?:ascii|ord|substr|substring|mid|length|char_length|coalesce|ifnull)\s*+\()/i',
         // numeric tautologies: OR 1=1, AND 1=1, OR 1!=2, OR 1<>2
-        '/\b(?:or|and|xor)\s+\(*\s*(\d{1,10})\s*(?:=|<>|!=|<=>|\blike\b)\s*\d{1,10}(?![\w.])/i',
+        '/\b(?:or|and|xor)\s++\(*+\s*+(\d{1,10}+)\s*+(?:=|<>|!=|<=>|\blike\b)\s*+\d{1,10}+(?![\w.])/i',
         // quoted string tautologies: OR 'a'='a', AND '1'='1', OR "x"="x"
-        '/\b(?:or|and|xor)\s+\(*\s*([\'"])[^\'"]{0,64}\1\s*(?:=|<>|!=|<|>|\blike\b)\s*([\'"])[^\'"]{0,64}\2/i',
+        '/\b(?:or|and|xor)\s++\(*+\s*+([\'"])[^\'"]{0,64}+\1\s*+(?:=|<>|!=|<|>|\blike\b)\s*+([\'"])[^\'"]{0,64}+\2/i',
         // quote/paren breakout boolean injections: ' OR true, ') OR true
-        '/[\'"`]\s*\)*\s*(?:or|and|xor|\|\||&&)\s+(?:not\s+)?(?:true|false)\b/i',
+        '/[\'"`]\s*+\)*+\s*+(?:or|and|xor|\|\||&&)\s++(?:not\s++)?(?:true|false)\b/i',
         // numeric prefix boolean bypass: e.g. 1 OR true, 1 AND false--
-        '/\b\d{1,10}\s+(?:or|and|xor)\s+(?:not\s+)?(?:true|false)\s*(?:$|--|#|;|\))/i',
+        '/\b\d{1,10}+\s++(?:or|and|xor)\s++(?:not\s++)?(?:true|false)\s*+(?:$|--|#|;|\))/i',
     ];
 
     /**
-     * UNION based injection patterns.
-     * e.g. UNION SELECT, UNION ALL SELECT, UNION (SELECT ...)
+     * UNION based injection patterns (including MySQL scientific-notation token smushing like 1e0UNION SELECT).
+     * e.g. UNION SELECT, UNION ALL SELECT, UNION (SELECT ...), 1e0UNION SELECT
      *
      * @var list<string>
      */
     public const array UNION_PATTERNS = [
         // UNION SELECT followed by column projection, null/numbers/functions, or terminating input
-        '/\bunion\s+(?:(?:all|distinct)\s+)?\(?\s*select(?:\s+(?:(?:all|distinct)\s+)?(?:null\b|[\d\'"@*(]|[\w.`]{1,64}\s*(?:,|\(|\bfrom\b))|\s*$)/i',
+        '/(?:\b|\d+[eE]\d*)\s*+union\s++(?:(?>all|distinct)\s++)?\(?\s*+select(?:\s++(?:(?>all|distinct)\s++)?(?:null\b|[\d\'"@*(]|[\w.`]{1,64}+\s*+(?:,|\(|\bfrom\b))|\s*+$)/i',
     ];
 
     /**
      * Stacked query execution and DDL/DML injection.
-     * e.g. '; DROP TABLE x, '; DELETE FROM, '; EXEC(
+     * e.g. '; DROP TABLE x, '; DELETE FROM, '; EXEC sp_executesql
      *
      * @var list<string>
      */
     public const array STACKED_QUERY_PATTERNS = [
-        '/;\s*(?:(?:drop|truncate|alter)\s+(?:table|database|user|schema)\b|delete\s+from\s+\w|insert\s+into\s+\w|update\s+\w{1,64}\s+set\b|exec(?:ute)?\s*(?:\(|master\b|xp_)|shutdown\b)/i',
+        '/;\s*+(?:(?>drop|truncate|alter)\s++(?:table|database|user|schema)\b|delete\s++from\s++\w|insert\s++into\s++\w|update\s++\w{1,64}+\s++set\b|exec(?:ute)?\s*+(?:\(|(?:master|sp_|xp_)\w*)|shutdown\b)/i',
     ];
 
     /**
@@ -120,7 +122,8 @@ final class SqlInjectionRule implements Rule
      * @var list<string>
      */
     public const array COMMENT_INJECTION_PATTERNS = [
-        '/[\'"]\s*\)*\s*;?\s*(?:--|#)[\s-]*$/Dm',
+        '/[\'"]\s*+\)*+\s*+;?\s*+(?:--|#)[\s-]*$/Dm',
+        '/(?:^|[\s(])[\'"]\s*+(?:or|and|xor)\b[^\r\n;]{1,120}(?:--|#)[\s-]*$/Dim',
     ];
 
     /**

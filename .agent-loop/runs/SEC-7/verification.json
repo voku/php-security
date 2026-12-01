@@ -1,0 +1,22 @@
+{
+    "contract_revision": 1,
+    "contract_sha256": "sha256:9a72166772d4d89ac00bcf934aff59bb04443c37413730e2d62d2729eaf226fe",
+    "implementation_snapshot": "sha256:f1c883f68789e7474da63ea90af121adeaa5ca28ff57dfadcce68ce9cb00f23d",
+    "kind": "run_verification_receipt",
+    "obligations": [
+        {
+            "command": "composer ci",
+            "duration_ms": 4863,
+            "executed_at": "2026-12-01T09:37:50+00:00",
+            "exit_code": 0,
+            "recorded_by": "agent-loop.finish",
+            "status": "passed"
+        }
+    ],
+    "run_id": "run:SEC-7:f952610cce3f58ad",
+    "schema_version": "1.1",
+    "source_session_id": "2026-12-01-sec-7-r1-c49eee2a",
+    "task_id": "SEC-7",
+    "verdict": "satisfied",
+    "verified_at": "2026-12-01T09:38:22+00:00"
+}
