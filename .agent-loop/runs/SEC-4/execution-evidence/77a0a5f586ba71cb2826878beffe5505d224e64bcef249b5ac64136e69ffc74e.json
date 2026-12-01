@@ -1,0 +1,16 @@
+{
+    "attempt": 1,
+    "candidate_revision": "git-tree-v1:239d1459a0cadd8dbe6b1c965dd1b4608afcf45b:28ee380ee1910e8dfa9cd2754429777a2757354d",
+    "contract_revision": 2,
+    "evidence_kind": "artifact",
+    "execution_plan_digest": "sha256:747510938440c65c7b3abf5171cd73af6b48a55ce880e08ad2db41f716d4c199",
+    "kind": "execution_evidence",
+    "recorded_at": "2026-12-01T03:02:30+00:00",
+    "reference": "execution-evidence:sha256:77a0a5f586ba71cb2826878beffe5505d224e64bcef249b5ac64136e69ffc74e",
+    "run_id": "run:SEC-4:aacc22f7b2515120",
+    "schema_version": "1.0",
+    "source_digest": "sha256:2df2429ef84339991c8f4445c783fa95e7b2efff22af59825b0a40cf709c6773",
+    "source_reference": "workspace-file:src/Detection/Rule/CommandInjectionRule.php",
+    "stage_id": "correctness-review",
+    "task_id": "SEC-4"
+}

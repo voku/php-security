@@ -1,0 +1,16 @@
+{
+    "attempt": 1,
+    "candidate_revision": "git-tree-v1:239d1459a0cadd8dbe6b1c965dd1b4608afcf45b:28ee380ee1910e8dfa9cd2754429777a2757354d",
+    "contract_revision": 2,
+    "evidence_kind": "artifact",
+    "execution_plan_digest": "sha256:747510938440c65c7b3abf5171cd73af6b48a55ce880e08ad2db41f716d4c199",
+    "kind": "execution_evidence",
+    "recorded_at": "2026-12-01T03:04:29+00:00",
+    "reference": "execution-evidence:sha256:2abd114bd3d0a505ab636f0ae8ad8f342377f2efc92a014e51412970304c4db3",
+    "run_id": "run:SEC-4:aacc22f7b2515120",
+    "schema_version": "1.0",
+    "source_digest": "sha256:c54534ffed7128e7084be3da9054b54c8c792fa5a812f5561721bf61e16cdb6f",
+    "source_reference": "workspace-file:tests/Unit/ModernRulesTest.php",
+    "stage_id": "blindspot-review",
+    "task_id": "SEC-4"
+}

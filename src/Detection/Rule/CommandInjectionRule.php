@@ -67,7 +67,7 @@ final class CommandInjectionRule implements Rule
 
         $decoded = \rawurldecode($value);
         foreach (\array_unique([$value, $decoded]) as $rawCandidate) {
-            if (Pattern::matches(self::NEWLINE_COMMAND_PATTERN, $rawCandidate)) {
+            if (Pattern::matches(self::NEWLINE_COMMAND_PATTERN, self::replaceIfs($rawCandidate))) {
                 return true;
             }
         }
@@ -100,9 +100,19 @@ final class CommandInjectionRule implements Rule
             || \str_contains($lower, 'php');
     }
 
+    private static function replaceIfs(string $value): string
+    {
+        if (!\str_contains($value, '$IFS') && !\str_contains($value, '${IFS}')) {
+            return $value;
+        }
+
+        return Pattern::replace('/\$\{IFS\}|\$IFS(?![A-Za-z0-9_])/', ' ', $value);
+    }
+
     private static function normalize(string $value): string
     {
-        // normalize control characters, ZWSP, BOM
+        // normalize $IFS / ${IFS} word-splitting bypasses, control characters, ZWSP, and BOM
+        $value = self::replaceIfs($value);
         $value = Pattern::replace('/\xE2\x80[\x8B-\x8F]|\xE2\x81\xA0|\xEF\xBB\xBF|\xC2\xA0|[\x00-\x1F\x7F]/', ' ', $value);
 
         return Pattern::replace('/\s+/', ' ', $value);

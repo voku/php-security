@@ -55,5 +55,6 @@
   {"input": "1e0UNION SELECT 1,2,3", "rules": ["SQL-001"]},
   {"input": "' OR (SELECT 1)=1--", "rules": ["SQL-001"]},
   {"input": "1;EXEC sp_executesql N'SELECT 1'", "rules": ["SQL-001"]},
-  {"input": "1' AND ASCII(SUBSTRING((SELECT password FROM users),1,1))>64--", "rules": ["SQL-001"]}
+  {"input": "1' AND ASCII(SUBSTRING((SELECT password FROM users),1,1))>64--", "rules": ["SQL-001"]},
+  {"input": ";cat${IFS}/etc/passwd", "rules": ["CMD-001"]}
 ]
