@@ -1,0 +1,61 @@
+{
+    "name": "voku/php-security",
+    "description": "Framework-independent security helpers: intrusion detection (IDS) with pluggable reporting, input guards, XSS cleaning and trusted-proxy client IPs.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["security", "ids", "intrusion-detection", "xss", "sql-injection", "null-byte", "psr-3", "psr-14", "psr-15", "trusted-proxy", "siem", "fail2ban"],
+    "homepage": "https://github.com/voku/php-security",
+    "support": {
+        "issues": "https://github.com/voku/php-security/issues",
+        "source": "https://github.com/voku/php-security"
+    },
+    "authors": [
+        {
+            "name": "Lars Moelleken",
+            "email": "lars@moelleken.org",
+            "homepage": "https://www.moelleken.org/"
+        }
+    ],
+    "require": {
+        "php": "^8.3",
+        "psr/log": "^2.0 || ^3.0",
+        "voku/anti-xss": "^4.1.50"
+    },
+    "require-dev": {
+        "nyholm/psr7": "^1.8",
+        "phpstan/phpstan": "^2.1",
+        "phpstan/phpstan-phpunit": "^2.0",
+        "phpstan/phpstan-strict-rules": "^2.0",
+        "phpunit/phpunit": "^12.0",
+        "psr/event-dispatcher": "^1.0",
+        "psr/http-factory": "^1.0",
+        "psr/http-message": "^1.1 || ^2.0",
+        "psr/http-server-middleware": "^1.0"
+    },
+    "suggest": {
+        "psr/event-dispatcher": "Needed for the PSR-14 reporter",
+        "psr/http-factory": "Needed for the PSR-15 middleware",
+        "psr/http-message": "Needed for the PSR-15 middleware",
+        "psr/http-server-middleware": "Needed for the PSR-15 middleware"
+    },
+    "autoload": {
+        "psr-4": {
+            "voku\\PhpSecurity\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "voku\\PhpSecurity\\Tests\\": "tests/"
+        }
+    },
+    "bin": ["bin/php-security"],
+    "scripts": {
+        "test": "phpunit --testsuite unit",
+        "test:fail2ban": "phpunit --testsuite integration --fail-on-skipped",
+        "phpstan": "phpstan analyse --memory-limit=512M",
+        "ci": ["@composer validate --strict", "@test", "@phpstan"]
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

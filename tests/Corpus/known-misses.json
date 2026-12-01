@@ -1,0 +1,5 @@
+[
+  {"input": "1 %2575nion select 1,2", "why": "triple encoding is not decoded on purpose"},
+  {"input": "Tzo4OiJzdGRDbGFzcyI6MDp7fQ==", "why": "base64 encoded serialized object"},
+  {"input": "id desc, (select 1)", "why": "injection into ORDER BY without typical keywords"}
+]

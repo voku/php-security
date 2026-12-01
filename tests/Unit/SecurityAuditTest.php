@@ -1,0 +1,181 @@
+<?php
+
+declare(strict_types=1);
+
+namespace voku\PhpSecurity\Tests\Unit;
+
+use PHPUnit\Framework\Attributes\BackupGlobals;
+use PHPUnit\Framework\TestCase;
+use voku\PhpSecurity\Correlation\AnomalyTracker;
+use voku\PhpSecurity\Correlation\FileStorage;
+use voku\PhpSecurity\Correlation\InMemoryStorage;
+use voku\PhpSecurity\Detection\InputSource;
+use voku\PhpSecurity\Detection\Rule\CommandInjectionRule;
+use voku\PhpSecurity\Detection\Rule\SerializedObjectRule;
+use voku\PhpSecurity\Detection\Rule\SsrfRule;
+use voku\PhpSecurity\Detection\Rule\StreamWrapperRule;
+use voku\PhpSecurity\Detection\Rule\TemplateInjectionRule;
+use voku\PhpSecurity\Network\IpAddress;
+use voku\PhpSecurity\Policy\Decision;
+use voku\PhpSecurity\Report\ReportContext;
+use voku\PhpSecurity\Request\RequestInput;
+use voku\PhpSecurity\Sanitization\DataMasker;
+use voku\PhpSecurity\SecurityProfile;
+
+/**
+ * Adversarial regression tests verifying fixes from the internal security audit.
+ */
+final class SecurityAuditTest extends TestCase
+{
+    public function testSecurityMonitorAppliesContextAwareCorrelationPerClientIp(): void
+    {
+        $tracker = new AnomalyTracker(new InMemoryStorage(), slidingWindowSeconds: 60, threshold: 7);
+        $monitor = SecurityProfile::standard()
+            ->withCorrelation($tracker)
+            ->buildMonitor();
+
+        $probe = new RequestInput([[InputSource::Query, ['q' => '<script>alert(1)</script>']]]); // score 4 (< 8)
+        $ipA = new ReportContext(IpAddress::tryParse('203.0.113.10'));
+        $ipB = new ReportContext(IpAddress::tryParse('203.0.113.11'));
+
+        // First probe from IP A: below single-request threshold (8) and below tracker threshold (7)
+        $first = $monitor->inspectRequest($probe, $ipA);
+        self::assertSame(Decision::Report, $first->decision);
+
+        // Second probe from IP A: accumulated score = 8 >= 7 -> must block!
+        $second = $monitor->inspectRequest($probe, $ipA);
+        self::assertSame(Decision::Block, $second->decision);
+
+        // First probe from different IP B must not be blocked by IP A's history
+        $otherIp = $monitor->inspectRequest($probe, $ipB);
+        self::assertSame(Decision::Report, $otherIp->decision);
+    }
+
+    public function testDataMaskerEmptyKeysAndNumericKeySuffixesAndDepthCap(): void
+    {
+        $emptyMasker = new DataMasker([]);
+        self::assertSame(['user' => 'alice'], $emptyMasker->mask(['user' => 'alice']));
+        self::assertSame('<User>alice</User>', $emptyMasker->mask('<User>alice</User>'));
+
+        $defaultMasker = new DataMasker(['SECRET']);
+        self::assertSame('{"secret2":"XXX"}', $defaultMasker->mask('{"secret2":"topsecret"}'));
+        self::assertSame('SECRET2="XXX"', $defaultMasker->mask('SECRET2="topsecret"'));
+        self::assertSame('{"password":"XXX"}', DataMasker::maskData('{"password":"sec\"ret"}'));
+
+        // Deep recursion > 64 fails safely to mask value without stack exhaustion
+        $deep = 'leaf';
+        for ($i = 0; $i < 70; ++$i) {
+            $deep = ['k' => $deep];
+        }
+        $masked = $defaultMasker->mask($deep);
+        self::assertIsArray($masked);
+        $cursor = $masked;
+        for ($i = 0; $i < 64; ++$i) {
+            self::assertIsArray($cursor);
+            $cursor = $cursor['k'];
+        }
+        self::assertSame('XXX', $cursor);
+    }
+
+    public function testUrlEncodedWrappersAndSerializedObjectsAreDetected(): void
+    {
+        $wrapper = new StreamWrapperRule();
+        self::assertTrue($wrapper->matches('php%3A%2F%2Ffilter%2Fconvert.base64-encode%2Fresource%3Dindex.php'));
+        self::assertTrue($wrapper->matches('phar%3a%2f%2f%2ftmp%2ftest.phar'));
+
+        $serialized = new SerializedObjectRule();
+        self::assertTrue($serialized->matches('O%3A8%3A%22stdClass%22%3A0%3A%7B%7D'));
+    }
+
+    public function testSsrfObfuscatedAndCloudIpv6MetadataEndpoints(): void
+    {
+        $ssrf = new SsrfRule();
+
+        self::assertTrue($ssrf->matches('http://[fd00:ec2::254]/latest/meta-data/'));
+        self::assertTrue($ssrf->matches('http://169.254.170.2/v2/credentials'));
+        self::assertTrue($ssrf->matches('http://168.63.129.16/machine/'));
+        self::assertTrue($ssrf->matches('http://2852039166/latest/meta-data/'));
+        self::assertTrue($ssrf->matches('http://0xa9fea9fe/latest/meta-data/'));
+        self::assertTrue($ssrf->matches('http://0251.0376.0251.0376/latest/meta-data/'));
+        self::assertTrue($ssrf->matches('http://[::ffff:a9fe:a9fe]/latest/meta-data/'));
+    }
+
+    public function testCommandInjectionNewlinesAndIfsBypasses(): void
+    {
+        $cmd = new CommandInjectionRule();
+
+        self::assertTrue($cmd->matches("127.0.0.1\nwhoami"));
+        self::assertTrue($cmd->matches("foo\rcat /etc/passwd"));
+        self::assertTrue($cmd->matches(';cat$IFS/etc/passwd'));
+        self::assertTrue($cmd->matches('1|whoami'));
+    }
+
+    public function testTemplateInjectionJavaQuotedAndPythonTraversal(): void
+    {
+        $ssti = new TemplateInjectionRule();
+
+        self::assertTrue($ssti->matches("\${T('java.lang.Runtime')}"));
+        self::assertTrue($ssti->matches("{{''.__class__.__mro__}}"));
+        self::assertTrue($ssti->matches("{{'7'*7}}"));
+    }
+
+    #[BackupGlobals(true)]
+    public function testChunkedTransferEncodingCannotBypassUnparsedBodyCheck(): void
+    {
+        $_GET = $_POST = $_COOKIE = $_FILES = [];
+        unset($_SERVER['CONTENT_LENGTH']);
+        $_SERVER['CONTENT_TYPE'] = 'application/json';
+        $_SERVER['HTTP_TRANSFER_ENCODING'] = 'chunked';
+
+        self::assertTrue(RequestInput::fromGlobals()->hasUnparsedBody);
+    }
+
+    public function testFileStorageExactExpirationAndSymlinkProtection(): void
+    {
+        $dir = \sys_get_temp_dir() . '/php-security-audit-' . \bin2hex(\random_bytes(8));
+        \mkdir($dir, 0700, true);
+
+        try {
+            $time = 1000;
+            $storage = new FileStorage($dir, static function () use (&$time): int {
+                return $time;
+            });
+
+            self::assertSame(4, $storage->record('client-1', 4, 10));
+            $time = 1009;
+            self::assertSame(4, $storage->getScore('client-1', 10));
+
+            // Exactly at TTL boundary (1010 - 10 = 1000) -> expired!
+            $time = 1010;
+            self::assertSame(0, $storage->getScore('client-1', 10));
+
+            // Symlink refusal
+            $target = $dir . '/victim.txt';
+            \file_put_contents($target, 'untouched');
+            $symlinkPath = $dir . '/corr_' . \hash('sha256', 'sym-key') . '.json';
+            \symlink($target, $symlinkPath);
+
+            self::assertSame(5, $storage->record('sym-key', 5, 60));
+            self::assertSame(0, $storage->getScore('sym-key', 60));
+            self::assertSame('untouched', \file_get_contents($target));
+        } finally {
+            $files = \glob($dir . '/*');
+            if ($files !== false) {
+                foreach ($files as $file) {
+                    @\unlink($file);
+                }
+            }
+            @\rmdir($dir);
+        }
+    }
+
+    public function testWordPressPresetStillInspectsPublicVisitorComments(): void
+    {
+        $wpDetector = SecurityProfile::strict()->forWordPress()->buildDetector();
+        $visitorComment = new RequestInput([
+            [InputSource::Body, ['comment' => '<script>alert(1)</script>']],
+        ]);
+
+        self::assertSame(['XSS-001'], $wpDetector->inspectRequest($visitorComment)->ruleIds());
+    }
+}
