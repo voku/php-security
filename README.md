@@ -50,4 +50,4 @@ Inspect reports before enabling blocking, and review framework exclusions carefu
 by route. The repository records [known misses](tests/Corpus/known-misses.json) and
 [known false positives](tests/Corpus/known-false-positives.json).
 
-PHP 8.3+ · [MIT license](LICENSE) · [Report a vulnerability privately](SECURITY.md)
+Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: please see [SECURITY.md](SECURITY.md). License: [MIT](LICENSE)
