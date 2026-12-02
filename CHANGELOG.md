@@ -8,5 +8,8 @@
 - PSR-15 middleware and opt-in response security headers
 - Guards for NUL bytes, header values and paths
 - XSS and invisible character sanitizers, plus best-effort data masking
+- `DataMasker` masks prefixed and header-style keys (`new_password`, `client_secret`, `X-Api-Key`, `Authorization`, `Cookie`) and
+  common log formats: raw query strings, header/YAML/INI lines, JSON-escaped text, var_dump/var_export/serialize dumps,
+  connection strings and URL or CLI credentials
 - Trusted-proxy aware client IP resolver
 - Optional Fail2ban integration with config generator and server check
