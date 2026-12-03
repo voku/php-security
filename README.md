@@ -37,6 +37,7 @@ see observe-mode findings. Start with [integration and rollout](docs/integration
 - [Reporting](docs/reporting.md) — loggers, events, privacy and report format
 - [Components](docs/components.md) — guards, sanitizers, client IPs, headers and correlation
 - [Fail2ban](docs/fail2ban.md) — optional integration for confirmed events
+- [Asymmetric encryption inventory](docs/agent-prompts/asymmetric-encryption-inventory.md) — agent prompt and migration guide for `openssl_public_encrypt()` and similar calls
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
 
 ## Set the right expectations

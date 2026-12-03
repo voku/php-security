@@ -13,3 +13,4 @@
   connection strings and URL or CLI credentials
 - Trusted-proxy aware client IP resolver
 - Optional Fail2ban integration with config generator and server check
+- Agent prompt and migration guide for inventorying asymmetric encryption (`openssl_public_encrypt()` and similar)
