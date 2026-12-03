@@ -44,7 +44,8 @@ Do not change any code.
 **A: the same party encrypts and decrypts.** Asymmetric encryption is not needed. Use symmetric authenticated
 encryption, for example `sodium_crypto_aead_xchacha20poly1305_ietf_encrypt()`, with a key from your secret store or
 KMS. Symmetric encryption with 256-bit keys is not the target of the post-quantum migration, so this works today with
-`ext-sodium` and does not need new cryptography.
+`ext-sodium` and does not need new cryptography. This package provides it as `SymmetricEncrypter`, with
+`MigratingDecrypter` for existing values: see [Replacing `openssl_public_encrypt()`](../crypto.md).
 
 **B: different parties, envelope encryption.** This needs a post-quantum replacement: a hybrid KEM such as X-Wing
 (X25519 + ML-KEM-768), followed by key derivation and authenticated encryption, which is the shape of HPKE (RFC 9180).
@@ -56,7 +57,8 @@ KMS. Symmetric encryption with 256-bit keys is not the target of the post-quantu
 - Only the wrapped data keys need re-wrapping; the payloads stay as they are.
 
 **C: different parties, RSA encrypts the data directly.** Move to the design of B: encrypt the data with a symmetric
-key and wrap only that key. This needs a one-time decrypt and re-encrypt.
+key and wrap only that key. This needs a one-time decrypt and re-encrypt. If the
+reader turns out to be the same application after all, it is group A.
 
 **D: actually a signature.** Treat it as a signature migration (Ed25519 now, ML-DSA once your libraries support it),
 not as an encryption migration.

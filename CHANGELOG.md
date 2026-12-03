@@ -13,4 +13,6 @@
   connection strings and URL or CLI credentials
 - Trusted-proxy aware client IP resolver
 - Optional Fail2ban integration with config generator and server check
+- `SymmetricEncrypter` with `Keyring` and context binding, plus `MigratingDecrypter` and `RsaPrivateKeyDecryptor` to
+  move values written with `openssl_public_encrypt()` to it
 - Agent prompt and migration guide for inventorying asymmetric encryption (`openssl_public_encrypt()` and similar)
