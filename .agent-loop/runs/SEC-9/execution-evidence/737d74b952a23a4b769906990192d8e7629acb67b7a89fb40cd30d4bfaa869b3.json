@@ -1,0 +1,16 @@
+{
+    "attempt": 1,
+    "candidate_revision": "git-tree-v1:fccebcbb57e99ccf7cf942057b70bf0a9e7ddf76:3090b5aa3a3ea16ca7f8cff3debe33381fe5a294",
+    "contract_revision": 1,
+    "evidence_kind": "artifact",
+    "execution_plan_digest": "sha256:27817a93417521caa3a141e36d6543f560ebde64de554eb51dcdd6b685b0514d",
+    "kind": "execution_evidence",
+    "recorded_at": "2026-12-03T19:56:47+00:00",
+    "reference": "execution-evidence:sha256:737d74b952a23a4b769906990192d8e7629acb67b7a89fb40cd30d4bfaa869b3",
+    "run_id": "run:SEC-9:fdad754eb5e5ceca",
+    "schema_version": "1.0",
+    "source_digest": "sha256:cfd3703456e534cb526c2ab4dbede44830185b1584e5c7275065233ad2775ef8",
+    "source_reference": "workspace-file:tests/Unit/Fail2banTest.php",
+    "stage_id": "correctness-review",
+    "task_id": "SEC-9"
+}

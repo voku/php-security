@@ -1,0 +1,40 @@
+{
+    "acceptance_criteria": [
+        "Running the unit suite as root reports the test as skipped with a reason, not risky, and composer ci exits 0.",
+        "Running as a non-root user still asserts the UNKNOWN status and the 'not readable' message."
+    ],
+    "acceptance_observations": [],
+    "approved_at": "2026-12-03T19:54:47+00:00",
+    "approved_by": "moellekenl",
+    "authority_evidence": {
+        "status": "self_asserted"
+    },
+    "base_commit": "fccebcbb57e99ccf7cf942057b70bf0a9e7ddf76",
+    "behavior_anchors": [],
+    "created_at": "2026-12-03T19:43:53+00:00",
+    "goal": "Fail2banTest::testServerCheckUnreadableFilter no longer passes without assertions when chmod 0000 leaves the generated filter readable (for example when the suite runs as root): it marks itself skipped with a reason, so failOnRisky no longer fails composer ci for root users while the unreadable-filter check stays asserted wherever the filter is unreadable.",
+    "kind": "task_contract",
+    "non_goals": [
+        "No change to ServerCheck or any production code.",
+        "No change to phpunit.xml failOnRisky or other gate settings."
+    ],
+    "operating_prompt_manifest": null,
+    "operating_prompts": [],
+    "planned_by": "claude",
+    "recorded_by": "claude",
+    "rejected_at": null,
+    "rejected_by": null,
+    "rejection_reason": null,
+    "revision": 1,
+    "schema_version": "1.0",
+    "scope": [
+        "tests/Unit/Fail2banTest.php"
+    ],
+    "status": "approved",
+    "tags": [],
+    "task_id": "SEC-9",
+    "updated_at": "2026-12-03T19:54:47+00:00",
+    "validation": [
+        "composer ci"
+    ]
+}

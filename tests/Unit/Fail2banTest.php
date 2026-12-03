@@ -252,14 +252,18 @@ final class Fail2banTest extends TestCase
         $filterPath = $etc . '/filter.d/php-security-auth.conf';
         \chmod($filterPath, 0000);
 
-        if (@\file_get_contents($filterPath) === false) {
+        try {
+            if (@\file_get_contents($filterPath) !== false) {
+                self::markTestSkipped('chmod 0000 leaves the filter readable for this user (for example root).');
+            }
+
             $check = new ServerCheck($config, $etc);
             $results = $check->run();
             self::assertSame('UNKNOWN', $results[2]->status->value);
             self::assertStringContainsString('not readable', $results[2]->message);
+        } finally {
+            \chmod($filterPath, 0644);
         }
-
-        \chmod($filterPath, 0644);
     }
 
     /**

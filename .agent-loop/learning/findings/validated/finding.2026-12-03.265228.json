@@ -1,0 +1,28 @@
+{
+    "id": "finding.2026-12-03.265228",
+    "task_id": "SEC-9",
+    "session": "2026-12-03-sec-9-r1-af0f47e4",
+    "created_at": "2026-12-03T19:58:26+00:00",
+    "created_by": "claude",
+    "scope": [
+        "tests/Unit/Fail2banTest.php"
+    ],
+    "observation": "In php-security, a permission-based test (chmod 0000 then expect unreadable) asserts nothing when the suite runs as root, and phpunit.xml failOnRisky turns that into a composer ci failure; governed validation in a root container therefore failed on main (Tests: 418, Risky: 1) until SEC-9.",
+    "evidence": [
+        {
+            "type": "test_result",
+            "command": "composer ci",
+            "summary": "SEC-9 pre-review validation and verify passed as root after the change; before it composer ci exited 1 with Risky: 1."
+        },
+        {
+            "type": "manual_verification",
+            "summary": "Independent correctness and blindspot reviews ran the test as root (skipped) and as nobody (2 assertions)."
+        }
+    ],
+    "hypothesis": "Tests that depend on file permissions must probe the effective permission with the same call the production code uses and skip visibly when it does not hold, instead of passing without assertions.",
+    "validated_conclusion": "Verified in SEC-9: as root the test is skipped with a reason (unit suite OK, nothing risky); as user nobody it still asserts UNKNOWN and 'not readable' (418 tests OK). Coverage of the unreadable branch now depends on a non-root run, e.g. GitHub-hosted CI.",
+    "confidence": "high",
+    "validation_status": "validated",
+    "status": "validated",
+    "sensitivity": "internal"
+}
