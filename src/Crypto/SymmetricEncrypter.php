@@ -39,8 +39,13 @@ final readonly class SymmetricEncrypter
     public function encrypt(#[\SensitiveParameter] string $plaintext, string $context = ''): string
     {
         $key = $this->keyring->active();
+        $idLength = \strlen($key->id);
+        if ($idLength < 1 || $idLength > 255) {
+            // EncryptionKey already limits IDs to 64 characters; the format stores the length in one byte
+            throw new \LogicException('The key ID length does not fit the format.');
+        }
         $nonce = \random_bytes(self::NONCE_LENGTH);
-        $header = \chr(\strlen($key->id)) . $key->id;
+        $header = \chr($idLength) . $key->id;
 
         $ciphertext = \sodium_crypto_aead_xchacha20poly1305_ietf_encrypt(
             $plaintext,
