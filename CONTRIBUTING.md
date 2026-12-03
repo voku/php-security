@@ -25,6 +25,24 @@ When working on security detection, prefer inert test data and unit tests that d
 payloads, or interfere with endpoint protection. Never include real credentials, private customer data, or sensitive
 logs in a report or fixture.
 
+## Agent Loop for Claude Code
+
+Agent Loop is a development dependency. From a normal project checkout, install
+the Composer dependencies, inspect the host status, and preview the managed
+assets before changing them:
+
+```sh
+composer install
+vendor/bin/agent-loop init host-status --agent=claude --format=json
+vendor/bin/agent-loop init install-assets --agent=claude --dry-run
+```
+
+If the preview is appropriate, rerun `init install-assets --agent=claude`
+without `--dry-run`. Recheck host status and follow its next action if it
+reports one. Start a fresh Claude Code session so it can load the assets.
+Do not reset existing project state or change a pinned experiment checkout
+to update the normal development setup.
+
 ## Changes
 
 Open an issue for a substantial change so its scope and compatibility can be discussed. Keep changes focused, add
