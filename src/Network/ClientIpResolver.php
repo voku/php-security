@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace voku\PhpSecurity\Network;
 
+use ItpContext\Attribute\Rule as ArchitectureRule;
+use voku\PhpSecurity\Architecture\ArchitectureRules;
+
 /**
  * Walks X-Forwarded-For from right to left and returns the first address which is not one of your proxies.
  *
  * Everything left of that address was sent by the client and is never trusted.
  */
+#[ArchitectureRule(ArchitectureRules::SecurityFailuresStayVisible)]
 final readonly class ClientIpResolver
 {
     private const int MAX_HOPS = 32;

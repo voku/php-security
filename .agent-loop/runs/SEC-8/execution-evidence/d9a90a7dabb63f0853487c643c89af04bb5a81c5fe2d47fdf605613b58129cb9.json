@@ -1,0 +1,16 @@
+{
+    "attempt": 1,
+    "candidate_revision": "git-tree-v1:90c01a211b6478e6f33cbe4fff71af94b40c1b3c:b407709d3b5dbfb1d5d114c48a3e3ba1cb05f51c",
+    "contract_revision": 1,
+    "evidence_kind": "artifact",
+    "execution_plan_digest": "sha256:6096c440a5a960a6c6697c05379a4c94f3816cfc8077280274ef25756cad5099",
+    "kind": "execution_evidence",
+    "recorded_at": "2026-12-03T20:09:22+00:00",
+    "reference": "execution-evidence:sha256:d9a90a7dabb63f0853487c643c89af04bb5a81c5fe2d47fdf605613b58129cb9",
+    "run_id": "run:SEC-8:db8bdb05a5af0aef",
+    "schema_version": "1.0",
+    "source_digest": "sha256:2c61e0a749d05aaf12b818cf18a5ef650cc1ed0c468ed1dc18e9dbf4740147ec",
+    "source_reference": "workspace-file:docs/adr/0004-stricter-behavior-is-opt-in.md",
+    "stage_id": "build",
+    "task_id": "SEC-8"
+}

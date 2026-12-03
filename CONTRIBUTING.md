@@ -25,6 +25,17 @@ When working on security detection, prefer inert test data and unit tests that d
 payloads, or interfere with endpoint protection. Never include real credentials, private customer data, or sensitive
 logs in a report or fixture.
 
+## Architecture decisions
+
+The decisions in [docs/adr](docs/adr/README.md) are also typed rules in `src/Architecture/ArchitectureRules.php`
+([voku/itp-context](https://github.com/voku/itp-context)). Central classes reference them with `#[Rule(...)]`
+attributes. Before changing such a class, read its rules, for example with
+`vendor/bin/itp-context-summarize src/Sanitization/XssSanitizer.php`, or browse the export in
+[docs/architecture-context](docs/architecture-context/index.md). After changing a rule or an attribute, regenerate the
+export with `vendor/bin/itp-context-export docs/architecture-context src`. PHPStan can render its report for coding
+agents with `vendor/bin/phpstan analyse --error-format=agent`
+([voku/phpstan-agent-format](https://github.com/voku/phpstan-agent-format)).
+
 ## Changes
 
 Open an issue for a substantial change so its scope and compatibility can be discussed. Keep changes focused, add

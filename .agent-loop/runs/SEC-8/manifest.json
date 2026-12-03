@@ -1,0 +1,237 @@
+{
+    "disagreements": [],
+    "mode": "governed",
+    "next_action": "none",
+    "next_action_invocation": null,
+    "next_action_kind": "none",
+    "references": {
+        "approval": {
+            "approval_carried_from_revision": null,
+            "approved_at": "2026-12-03T20:06:35+00:00",
+            "approved_by": "moellekenl",
+            "authority_evidence": {
+                "status": "self_asserted"
+            },
+            "contract_revision": 1,
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "recorded_by": "claude",
+            "source": {
+                "path": ".agent-loop/contracts/SEC-8/contract.json",
+                "sha256": "sha256:c8709a0c9d39a3f9147fcc48dca129a2ef9ea32773d70704ce93a8528918dd5c"
+            },
+            "state": "current"
+        },
+        "board": {
+            "card_id": "SEC-8",
+            "configuration": {
+                "mode": "json",
+                "source": {
+                    "path": ".agent-loop/todo/kanban.config.json",
+                    "sha256": "sha256:fd692ca300d8292276f5a3e5187c602429745d32147152f410c61b498dace4e1"
+                }
+            },
+            "lane": "READY",
+            "observation_mode": "checked",
+            "owner": "agent-kanban",
+            "revision": "a94b0033f3125d305eb84cac6c3d00a8a253a8aaf966a400071f4060789e8308",
+            "source": {
+                "path": ".agent-loop/todo/cards/SEC-8.md",
+                "sha256": "sha256:a94b0033f3125d305eb84cac6c3d00a8a253a8aaf966a400071f4060789e8308"
+            },
+            "state": "linked",
+            "status": ""
+        },
+        "closure": {
+            "amendment_action": "agent-loop workflow plan SEC-8 --by <planner> --file <task-context-file> --goal <goal> --validation <command> --supersede",
+            "contract_revision": 1,
+            "implementation_snapshot": "sha256:7875f9a1784b4c964b1e708fe235e9c3db376b05bdcf67dd2d784369969ab04b",
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "run_id": "run:SEC-8:db8bdb05a5af0aef",
+            "source": {
+                "path": ".agent-loop/runs/SEC-8/verification.json",
+                "sha256": "sha256:a4045fc1cf282e3fc4f56fabcade216ce6ed8e457e903c6167b1a9b25387820f"
+            },
+            "state": "closed"
+        },
+        "contract": {
+            "acceptance_criteria": [
+                "docs/adr holds an index and ADRs 0001-0005, each citing the existing repository evidence it records.",
+                "ArchitectureRules validates with itp-context's Validator (enforced by tests/Unit/ArchitectureRulesTest.php) and every verifiedBy entry names an existing test class.",
+                "The seven named classes carry #[Rule] attributes that ApplicableRuleResolver resolves; no other src file gains one.",
+                "composer.json requires voku/itp-context ^0.4.1 and requires-dev voku/phpstan-agent-format ^0.4.0; composer validate --strict passes.",
+                "phpstan.neon.dist includes the phpstan-agent-format extension while the default error format stays the table format; PHPStan max stays green.",
+                "docs/architecture-context is the unmodified output of itp-context-export for src; CONTRIBUTING.md and README.md point to docs/adr and the export; CHANGELOG.md records the change."
+            ],
+            "goal": "Make php-security architecture-aware without changing runtime behavior: record five existing decisions as ADRs (optional integrations are suggested, sanitization is not output encoding, security failures stay visible, stricter behavior is opt-in, supported PHP and dependency range), express them as a typed voku/itp-context rule enum voku\\PhpSecurity\\Architecture\\ArchitectureRules with rationale, owner, refs, change guidance and verifiedBy proofs, attach selective #[Rule] attributes to seven central classes, add voku/itp-context as a runtime dependency (maintainer decision) and voku/phpstan-agent-format as a dev dependency, include the formatter extension without changing the default PHPStan error format, and commit a compact itp-context export under docs/architecture-context.",
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "rejected_at": null,
+            "rejected_by": null,
+            "rejection_kind": null,
+            "rejection_reason": null,
+            "revision": 1,
+            "run_revision": 1,
+            "source": {
+                "path": ".agent-loop/contracts/SEC-8/contract.json",
+                "sha256": "sha256:c8709a0c9d39a3f9147fcc48dca129a2ef9ea32773d70704ce93a8528918dd5c"
+            },
+            "state": "approved"
+        },
+        "edit": {
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "state": "none"
+        },
+        "execution_contract": {
+            "contract_revision": 1,
+            "contract_source": {
+                "path": ".agent-loop/contracts/SEC-8/contract.json",
+                "sha256": "sha256:c8709a0c9d39a3f9147fcc48dca129a2ef9ea32773d70704ce93a8528918dd5c"
+            },
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "required": false,
+            "state": "not_required"
+        },
+        "execution_plan": {
+            "digest": "sha256:6096c440a5a960a6c6697c05379a4c94f3816cfc8077280274ef25756cad5099",
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "path": ".agent-loop/runs/SEC-8/execution-plan.json",
+            "pipeline": {
+                "state": "complete"
+            },
+            "profile": "standard",
+            "source": "execution_plan",
+            "stages": [
+                "investigate",
+                "build",
+                "pre-review-validation",
+                "correctness-review",
+                "blindspot-review",
+                "verify"
+            ],
+            "state": "prepared"
+        },
+        "learning": {
+            "decided_at": "2026-12-03T20:19:44+00:00",
+            "decided_by": "claude",
+            "decision": "findings_recorded",
+            "observation_mode": "checked",
+            "owner": "agent-learning",
+            "run_id": "run:SEC-8:db8bdb05a5af0aef",
+            "source": {
+                "path": ".agent-loop/learning/history/run-learning/e75370bf4424d963802ea8117f2c9f0c180b2c226dc0203f0528ba69c8a6dd16.json",
+                "sha256": "sha256:9ddd2d58ccc3dc9ac71d1f5c7dffbca1ee74c2c1edefcad6f81f7a7f5bb60b99"
+            },
+            "state": "decided"
+        },
+        "map": {
+            "observation_mode": "checked",
+            "owner": "agent-map",
+            "path": ".agent-loop/map/php-symbols.json",
+            "snapshot": "sha256:6ab851d0c50cbcede0f356208f31e3faef106b5d5131a583e2ef4a090ff6dad4",
+            "source": {
+                "path": ".agent-loop/map/php-symbols.json",
+                "sha256": "sha256:9a03ea284a7a220d191ab12f80ad3c70172541dd0c6e0ebb741183c647313c32"
+            },
+            "stale_entries": [
+                {
+                    "path": "src/Detection/Pattern.php",
+                    "reason": "hash"
+                },
+                {
+                    "path": "src/Http/SecurityHeaders.php",
+                    "reason": "hash"
+                },
+                {
+                    "path": "src/Http/SecurityMiddleware.php",
+                    "reason": "hash"
+                },
+                {
+                    "path": "src/Network/ClientIpResolver.php",
+                    "reason": "hash"
+                },
+                {
+                    "path": "src/Report/EventDispatcherReporter.php",
+                    "reason": "hash"
+                },
+                {
+                    "path": "src/Sanitization/XssSanitizer.php",
+                    "reason": "hash"
+                },
+                {
+                    "path": "src/SecurityProfile.php",
+                    "reason": "hash"
+                }
+            ],
+            "stale_entries_count": 7,
+            "state": "stale"
+        },
+        "outcome_lineage": {
+            "observation_mode": "checked",
+            "owner": "agent-learning",
+            "run_id": "run:SEC-8:db8bdb05a5af0aef",
+            "state": "run_bound"
+        },
+        "recall": {
+            "bundle_sha256": "fcf62129cb45bcdde11eaec7317bfee31cce1535c0c493e337ed79fd22b6b994",
+            "compilation_id": "compilation.SEC-8.2026-12-03-200636.d5163a52",
+            "observation_mode": "checked",
+            "owner": "agent-recall-compiler",
+            "snapshot_sha256": "2b6066a6acf0847ac02783c02b8da896c50eb69339ae31c05b75178a2fd0d54b",
+            "source": {
+                "path": ".agent-loop/recall/SEC-8/meta.json",
+                "sha256": "sha256:68bcce8ccb0cc451928e333857cec19f11f7d6f1fe2c3ec456757204cd00d6b4"
+            },
+            "state": "compiled"
+        },
+        "review": {
+            "observation_mode": "checked",
+            "owner": "agent-recall-compiler",
+            "source": {
+                "path": ".agent-loop/recall/SEC-8/reviews/SEC-8.blindspots.json",
+                "sha256": "sha256:863059c105730202b81f4456698129018d644eb8091bb30cfbf275ffd754fd5b"
+            },
+            "state": "warn"
+        },
+        "search_index": {
+            "observation_mode": "checked",
+            "owner": "agent-map",
+            "path": ".agent-loop/map/search.sqlite",
+            "state": "unavailable"
+        },
+        "session": {
+            "base_commit": "90c01a211b6478e6f33cbe4fff71af94b40c1b3c",
+            "ephemeral": false,
+            "observation_mode": "checked",
+            "owner": "agent-session",
+            "session_id": "2026-12-03-sec-8-r1-db4b5f4b",
+            "source": {
+                "path": ".agent-loop/sessions/2026-12-03-sec-8-r1-db4b5f4b/session.json",
+                "sha256": "sha256:73f7662b3673f77dfce38b5933501e4a4cdf6349749b37e428762df49e5bc8b9"
+            },
+            "state": "done",
+            "task_id": "SEC-8"
+        },
+        "verification": {
+            "contract_revision": 1,
+            "implementation_snapshot": "sha256:7875f9a1784b4c964b1e708fe235e9c3db376b05bdcf67dd2d784369969ab04b",
+            "observation_mode": "checked",
+            "owner": "agent-loop",
+            "run_id": "run:SEC-8:db8bdb05a5af0aef",
+            "source": {
+                "path": ".agent-loop/runs/SEC-8/verification.json",
+                "sha256": "sha256:a4045fc1cf282e3fc4f56fabcade216ce6ed8e457e903c6167b1a9b25387820f"
+            },
+            "source_session_id": "2026-12-03-sec-8-r1-db4b5f4b",
+            "state": "passed"
+        }
+    },
+    "run_id": "run:SEC-8:db8bdb05a5af0aef",
+    "schema_version": "1.0",
+    "state": "complete",
+    "task_id": "SEC-8"
+}

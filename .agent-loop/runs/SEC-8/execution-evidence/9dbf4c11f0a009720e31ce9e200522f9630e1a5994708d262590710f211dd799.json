@@ -1,0 +1,16 @@
+{
+    "attempt": 1,
+    "candidate_revision": "git-tree-v1:90c01a211b6478e6f33cbe4fff71af94b40c1b3c:b407709d3b5dbfb1d5d114c48a3e3ba1cb05f51c",
+    "contract_revision": 1,
+    "evidence_kind": "artifact",
+    "execution_plan_digest": "sha256:6096c440a5a960a6c6697c05379a4c94f3816cfc8077280274ef25756cad5099",
+    "kind": "execution_evidence",
+    "recorded_at": "2026-12-03T20:09:22+00:00",
+    "reference": "execution-evidence:sha256:9dbf4c11f0a009720e31ce9e200522f9630e1a5994708d262590710f211dd799",
+    "run_id": "run:SEC-8:db8bdb05a5af0aef",
+    "schema_version": "1.0",
+    "source_digest": "sha256:4bd7894db313c2667b0ed84f485b713e35b43c176d0cedaad519fe2ac38d1da3",
+    "source_reference": "workspace-file:src/Architecture/ArchitectureRules.php",
+    "stage_id": "build",
+    "task_id": "SEC-8"
+}

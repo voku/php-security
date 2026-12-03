@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace voku\PhpSecurity\Detection;
 
+use ItpContext\Attribute\Rule as ArchitectureRule;
+use voku\PhpSecurity\Architecture\ArchitectureRules;
+
 /**
  * preg_* helpers which never turn a PCRE error (backtrack limit, ...) into "no match".
  *
  * @internal
  */
+#[ArchitectureRule(ArchitectureRules::SecurityFailuresStayVisible)]
 final class Pattern
 {
     /**

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace voku\PhpSecurity\Http;
 
+use ItpContext\Attribute\Rule as ArchitectureRule;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use voku\PhpSecurity\Architecture\ArchitectureRules;
 use voku\PhpSecurity\Report\ReportContext;
 use voku\PhpSecurity\Report\SecurityReport;
 use voku\PhpSecurity\Request\RequestInput;
@@ -20,6 +22,7 @@ use voku\PhpSecurity\SecurityMonitor;
  *
  * Put it behind the middleware which parses the body.
  */
+#[ArchitectureRule(ArchitectureRules::OptionalIntegrationsAreSuggested)]
 final readonly class SecurityMiddleware implements MiddlewareInterface
 {
     /** @var (\Closure(ServerRequestInterface): ReportContext)|null */

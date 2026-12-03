@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace voku\PhpSecurity\Sanitization;
 
+use ItpContext\Attribute\Rule as ArchitectureRule;
 use voku\helper\AntiXSS;
+use voku\PhpSecurity\Architecture\ArchitectureRules;
 
 /**
  * Unified XSS sanitizer and detector powered by voku/anti-xss.
  *
  * Sanitization does not replace contextual output encoding.
  */
+#[ArchitectureRule(ArchitectureRules::SanitizationIsNotOutputEncoding)]
 final class XssSanitizer
 {
     /** @var \Closure(): AntiXSS */

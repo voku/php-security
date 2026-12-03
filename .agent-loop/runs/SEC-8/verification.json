@@ -1,0 +1,30 @@
+{
+    "contract_revision": 1,
+    "contract_sha256": "sha256:c8709a0c9d39a3f9147fcc48dca129a2ef9ea32773d70704ce93a8528918dd5c",
+    "implementation_snapshot": "sha256:7875f9a1784b4c964b1e708fe235e9c3db376b05bdcf67dd2d784369969ab04b",
+    "kind": "run_verification_receipt",
+    "obligations": [
+        {
+            "command": "composer ci",
+            "duration_ms": 2300,
+            "executed_at": "2026-12-03T20:19:22+00:00",
+            "exit_code": 0,
+            "recorded_by": "agent-loop.finish",
+            "status": "passed"
+        },
+        {
+            "command": "vendor/bin/itp-context-validate 'voku\\PhpSecurity\\Architecture\\ArchitectureRules'",
+            "duration_ms": 44,
+            "executed_at": "2026-12-03T20:19:22+00:00",
+            "exit_code": 0,
+            "recorded_by": "agent-loop.finish",
+            "status": "passed"
+        }
+    ],
+    "run_id": "run:SEC-8:db8bdb05a5af0aef",
+    "schema_version": "1.1",
+    "source_session_id": "2026-12-03-sec-8-r1-db4b5f4b",
+    "task_id": "SEC-8",
+    "verdict": "satisfied",
+    "verified_at": "2026-12-03T20:19:44+00:00"
+}

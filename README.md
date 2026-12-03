@@ -37,6 +37,7 @@ see observe-mode findings. Start with [integration and rollout](docs/integration
 - [Reporting](docs/reporting.md) — loggers, events, privacy and report format
 - [Components](docs/components.md) — guards, sanitizers, client IPs, headers and correlation
 - [Fail2ban](docs/fail2ban.md) — optional integration for confirmed events
+- [Architecture decisions](docs/adr/README.md) — recorded decisions, also as typed rules with an [export](docs/architecture-context/index.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
 
 ## Set the right expectations

@@ -1,0 +1,17 @@
+{
+    "schema_version": "1.0",
+    "kind": "run_learning_decision",
+    "run_id": "run:SEC-8:db8bdb05a5af0aef",
+    "decision": "findings_recorded",
+    "decided_by": "claude",
+    "decided_at": "2026-12-03T20:19:44+00:00",
+    "reason": null,
+    "finding_ids": [
+        "finding.2026-12-03.2eb920"
+    ],
+    "follow_up_ref": null,
+    "contract_revision": 1,
+    "implementation_snapshot": "sha256:7875f9a1784b4c964b1e708fe235e9c3db376b05bdcf67dd2d784369969ab04b",
+    "validation_evidence_sha256": "sha256:1fa87fe35607614418c41a06a69c9272ce4dc1ef7be556758941cb26ff00dbcd",
+    "review_evidence_sha256": "sha256:863059c105730202b81f4456698129018d644eb8091bb30cfbf275ffd754fd5b"
+}

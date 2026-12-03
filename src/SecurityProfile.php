@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace voku\PhpSecurity;
 
+use ItpContext\Attribute\Rule as ArchitectureRule;
+use voku\PhpSecurity\Architecture\ArchitectureRules;
 use voku\PhpSecurity\Correlation\AnomalyTracker;
 use voku\PhpSecurity\Correlation\CorrelatingPolicy;
 use voku\PhpSecurity\Detection\Exclusion;
@@ -24,6 +26,7 @@ use voku\PhpSecurity\Report\SecurityReport;
  * Allows teams to adopt detection safely (Level 0 observe-only -> Level 4 max),
  * apply WordPress/Laravel/CMS presets, and test custom rules in report-only mode.
  */
+#[ArchitectureRule(ArchitectureRules::StricterBehaviorIsOptIn)]
 final readonly class SecurityProfile
 {
     /**

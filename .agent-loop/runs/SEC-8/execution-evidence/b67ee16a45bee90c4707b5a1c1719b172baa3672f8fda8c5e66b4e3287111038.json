@@ -1,0 +1,16 @@
+{
+    "attempt": 1,
+    "candidate_revision": "git-tree-v1:90c01a211b6478e6f33cbe4fff71af94b40c1b3c:b407709d3b5dbfb1d5d114c48a3e3ba1cb05f51c",
+    "contract_revision": 1,
+    "evidence_kind": "artifact",
+    "execution_plan_digest": "sha256:6096c440a5a960a6c6697c05379a4c94f3816cfc8077280274ef25756cad5099",
+    "kind": "execution_evidence",
+    "recorded_at": "2026-12-03T20:10:54+00:00",
+    "reference": "execution-evidence:sha256:b67ee16a45bee90c4707b5a1c1719b172baa3672f8fda8c5e66b4e3287111038",
+    "run_id": "run:SEC-8:db8bdb05a5af0aef",
+    "schema_version": "1.0",
+    "source_digest": "sha256:57aca8bf0c05829db4de1323f5f9ee077f03e007817c3341af16cef18c97504c",
+    "source_reference": "workspace-file:src/Http/SecurityHeaders.php",
+    "stage_id": "correctness-review",
+    "task_id": "SEC-8"
+}

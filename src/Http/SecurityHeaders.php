@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace voku\PhpSecurity\Http;
 
+use ItpContext\Attribute\Rule as ArchitectureRule;
 use Psr\Http\Message\ResponseInterface;
+use voku\PhpSecurity\Architecture\ArchitectureRules;
 use voku\PhpSecurity\Guard\HeaderValueGuard;
 
 /**
@@ -12,6 +14,7 @@ use voku\PhpSecurity\Guard\HeaderValueGuard;
  *
  * Designed to harden WordPress, Laravel, Symfony, PSR-7, and custom PHP responses safely.
  */
+#[ArchitectureRule(ArchitectureRules::StricterBehaviorIsOptIn)]
 final readonly class SecurityHeaders
 {
     /**
