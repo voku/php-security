@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use voku\PhpSecurity\Crypto\DecryptionFailed;
 use voku\PhpSecurity\Crypto\EncryptionKey;
 use voku\PhpSecurity\Crypto\Keyring;
+use voku\PhpSecurity\Crypto\LegacyDecryptor;
 use voku\PhpSecurity\Crypto\MigratingDecrypter;
 use voku\PhpSecurity\Crypto\RsaPadding;
 use voku\PhpSecurity\Crypto\RsaPrivateKeyDecryptor;
@@ -226,6 +227,265 @@ final class CryptoTest extends TestCase
 
         $this->expectException(DecryptionFailed::class);
         $migrating->decrypt($value, 'b');
+    }
+
+    /**
+     * A value stored by this version must stay readable by every later version. The value was built from the
+     * documented format with fixed inputs: key 0x00..0x1f, key ID "golden-2026", nonce 0x40..0x57,
+     * context "users.iban:42".
+     */
+    public function testFrozenGoldenValueStaysReadable(): void
+    {
+        $golden = 'psec1.C2dvbGRlbi0yMDI2QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXkHw9SePXSSK_xLOKn6lWoKKLnvQjaXDjZx4Tr6UjvEr3xkYkXnk';
+
+        self::assertSame('DE89370400440532013000', self::goldenEncrypter()->decrypt($golden, 'users.iban:42'));
+        self::assertSame('golden-2026', SymmetricEncrypter::keyIdOf($golden));
+    }
+
+    public function testDocumentedFormatIsWhatEncryptProduces(): void
+    {
+        $value = self::goldenEncrypter()->encrypt('payload', 'ctx');
+        $raw = \base64_decode(\strtr(\substr($value, \strlen(SymmetricEncrypter::PREFIX)), '-_', '+/'), true);
+        self::assertIsString($raw);
+
+        $header = "\x0Bgolden-2026";
+        self::assertStringStartsWith($header, $raw);
+        $nonce = \substr($raw, \strlen($header), 24);
+        $ciphertext = \substr($raw, \strlen($header) + 24);
+        self::assertSame(\strlen('payload') + 16, \strlen($ciphertext));
+
+        $additionalData = SymmetricEncrypter::PREFIX . $header . \pack('N', 3) . 'ctx';
+        self::assertSame(
+            'payload',
+            \sodium_crypto_aead_xchacha20poly1305_ietf_decrypt($ciphertext, $additionalData, $nonce, self::goldenKey()->bytes()),
+        );
+        self::assertSame(6 + (int) \ceil((41 + 11 + 7) * 4 / 3), \strlen($value));
+    }
+
+    public function testEveryTruncationIsRejected(): void
+    {
+        $encrypter = self::encrypter();
+        $value = $encrypter->encrypt('secret', 'ctx');
+
+        for ($length = 0; $length < \strlen($value); ++$length) {
+            try {
+                $encrypter->decrypt(\substr($value, 0, $length), 'ctx');
+                self::fail(\sprintf('Truncation to %d characters was accepted.', $length));
+            } catch (DecryptionFailed) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testEveryCharacterChangeIsRejected(): void
+    {
+        $encrypter = self::encrypter();
+        $value = $encrypter->encrypt('secret', 'ctx');
+
+        for ($i = \strlen(SymmetricEncrypter::PREFIX); $i < \strlen($value); ++$i) {
+            foreach (['A', 'f', '_'] as $replacement) {
+                if ($value[$i] === $replacement) {
+                    continue;
+                }
+                $modified = $value;
+                $modified[$i] = $replacement;
+                try {
+                    $encrypter->decrypt($modified, 'ctx');
+                    self::fail(\sprintf('A change at position %d was accepted.', $i));
+                } catch (DecryptionFailed) {
+                    self::addToAssertionCount(1);
+                }
+            }
+        }
+    }
+
+    public function testNonCanonicalEncodingIsRejected(): void
+    {
+        $encrypter = self::encrypter();
+        // 23-byte plaintext + 6-byte key ID: 70 raw bytes, so the last Base64 character carries 4 unused bits
+        $value = $encrypter->encrypt(\str_repeat('x', 23), 'ctx');
+        $last = \strpos('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', $value[\strlen($value) - 1]);
+        self::assertIsInt($last);
+        self::assertSame(0, $last & 0b1111);
+
+        $nonCanonical = \substr($value, 0, -1) . 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[$last | 1];
+
+        self::assertNull(SymmetricEncrypter::keyIdOf($nonCanonical));
+        $this->expectException(DecryptionFailed::class);
+        $encrypter->decrypt($nonCanonical, 'ctx');
+    }
+
+    public function testContextFramingIsUnambiguous(): void
+    {
+        $encrypter = self::encrypter();
+
+        foreach ([['a', "a\0"], ['', "\0"], ['users.iban:4', 'users.iban:42'], ['ctx', 'CTX']] as [$context, $other]) {
+            $value = $encrypter->encrypt('secret', $context);
+            try {
+                $encrypter->decrypt($value, $other);
+                self::fail('A different context was accepted.');
+            } catch (DecryptionFailed) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function plaintexts(): iterable
+    {
+        yield 'NUL bytes' => ["\0\0\0"];
+        yield 'binary' => [\implode('', \array_map(\chr(...), \range(0, 255)))];
+        yield 'multibyte' => ['Grüße 🔐 Ωμέγα'];
+        yield 'invalid UTF-8' => ["\xC3\x28\xFF"];
+        yield 'one MiB' => [\str_repeat('a', 1024 * 1024)];
+        yield 'looks like a value' => ['psec1.AAAA'];
+    }
+
+    #[DataProvider('plaintexts')]
+    public function testArbitraryPlaintextsRoundTrip(string $plaintext): void
+    {
+        $encrypter = self::encrypter();
+
+        self::assertSame($plaintext, $encrypter->decrypt($encrypter->encrypt($plaintext, 'ctx'), 'ctx'));
+    }
+
+    public function testKeyIdLengthBoundaries(): void
+    {
+        foreach (['a', \str_repeat('k', 64)] as $id) {
+            $encrypter = new SymmetricEncrypter(new Keyring(EncryptionKey::generate($id)));
+            $value = $encrypter->encrypt('secret');
+            self::assertSame($id, SymmetricEncrypter::keyIdOf($value));
+            self::assertSame('secret', $encrypter->decrypt($value));
+        }
+    }
+
+    public function testBrokenCurrentValueNeverFallsBackToLegacy(): void
+    {
+        $legacy = new class implements LegacyDecryptor {
+            public int $calls = 0;
+
+            public function decrypt(string $storedValue): string
+            {
+                ++$this->calls;
+
+                return 'from legacy';
+            }
+        };
+        $migrating = new MigratingDecrypter(self::encrypter(), $legacy);
+        $value = self::encrypter()->encrypt('secret');
+
+        foreach ([\substr($value, 0, -1), $value . 'A', 'psec1.', 'psec1.!!!'] as $broken) {
+            try {
+                $migrating->decrypt($broken);
+                self::fail('A broken current-format value was accepted.');
+            } catch (DecryptionFailed) {
+                self::addToAssertionCount(1);
+            }
+        }
+        self::assertSame(0, $legacy->calls);
+    }
+
+    public function testFailedLegacyReadIsNotCounted(): void
+    {
+        $legacyReads = 0;
+        $migrating = new MigratingDecrypter(
+            self::encrypter(),
+            new RsaPrivateKeyDecryptor(self::rsaKey()),
+            static function () use (&$legacyReads): void {
+                ++$legacyReads;
+            },
+        );
+
+        foreach (['', 'garbage', \base64_encode(\random_bytes(256))] as $value) {
+            try {
+                $migrating->decrypt($value);
+                self::fail('An invalid legacy value was accepted.');
+            } catch (DecryptionFailed) {
+                self::addToAssertionCount(1);
+            }
+        }
+        self::assertSame(0, $legacyReads);
+    }
+
+    /**
+     * With PKCS#1 v1.5, OpenSSL may return random bytes instead of an error for a corrupted value. Without a
+     * plaintext check, the migration would store those bytes as a genuine, authenticated value.
+     */
+    public function testPlaintextCheckStopsMigratingGarbage(): void
+    {
+        $corrupted = \base64_encode(\random_bytes(256));
+        $isIban = static fn (string $plaintext): bool => \preg_match('/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/D', $plaintext) === 1;
+        $migrating = new MigratingDecrypter(
+            self::encrypter(),
+            new RsaPrivateKeyDecryptor(self::rsaKey(), padding: RsaPadding::Pkcs1v15Insecure, plaintextCheck: $isIban),
+        );
+
+        self::assertSame('DE89370400440532013000', $migrating->decrypt(self::rsaEncrypt('DE89370400440532013000', \OPENSSL_PKCS1_PADDING))->plaintext);
+
+        $this->expectException(DecryptionFailed::class);
+        $migrating->reencrypt($corrupted);
+    }
+
+    public function testBatchMigrationIsIdempotentAndKeepsContext(): void
+    {
+        $old = EncryptionKey::generate('2025');
+        $new = EncryptionKey::generate('2026');
+        $oldEncrypter = new SymmetricEncrypter(new Keyring($old));
+        $encrypter = new SymmetricEncrypter(new Keyring($new, $old));
+        $migrating = new MigratingDecrypter($encrypter, new RsaPrivateKeyDecryptor(self::rsaKey()));
+
+        $rows = [
+            1 => self::rsaEncrypt('legacy', \OPENSSL_PKCS1_OAEP_PADDING),
+            2 => $oldEncrypter->encrypt('old key', 'users.note:2'),
+            3 => $encrypter->encrypt('current', 'users.note:3'),
+        ];
+        $expected = [1 => 'legacy', 2 => 'old key', 3 => 'current'];
+
+        foreach ([1, 2] as $run) {
+            $changed = 0;
+            foreach ($rows as $id => $stored) {
+                $migrated = $migrating->reencrypt($stored, "users.note:{$id}");
+                if ($migrated !== null) {
+                    $rows[$id] = $migrated;
+                    ++$changed;
+                }
+            }
+            self::assertSame($run === 1 ? 2 : 0, $changed);
+        }
+
+        foreach ($rows as $id => $stored) {
+            self::assertSame('2026', SymmetricEncrypter::keyIdOf($stored));
+            self::assertSame($expected[$id], $encrypter->decrypt($stored, "users.note:{$id}"));
+            self::assertFalse($encrypter->needsReencryption($stored));
+        }
+
+        $this->expectException(DecryptionFailed::class);
+        $encrypter->decrypt($rows[1], 'users.note:2');
+    }
+
+    public function testRsaPrivateKeyFromPemWithPassphrase(): void
+    {
+        self::assertTrue(\openssl_pkey_export(self::rsaKey(), $pem, 'pass phrase'));
+        self::assertIsString($pem);
+
+        $decryptor = new RsaPrivateKeyDecryptor($pem, 'pass phrase');
+        self::assertSame('pem', $decryptor->decrypt(self::rsaEncrypt('pem', \OPENSSL_PKCS1_OAEP_PADDING)));
+        self::assertStringNotContainsString('BEGIN', \print_r($decryptor, true));
+
+        $this->expectException(\InvalidArgumentException::class);
+        new RsaPrivateKeyDecryptor($pem, 'wrong');
+    }
+
+    private static function goldenKey(): EncryptionKey
+    {
+        return new EncryptionKey('golden-2026', \implode('', \array_map(\chr(...), \range(0, 31))));
+    }
+
+    private static function goldenEncrypter(): SymmetricEncrypter
+    {
+        return new SymmetricEncrypter(new Keyring(self::goldenKey()));
     }
 
     private static function encrypter(): SymmetricEncrypter

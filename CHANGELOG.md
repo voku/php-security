@@ -14,5 +14,6 @@
 - Trusted-proxy aware client IP resolver
 - Optional Fail2ban integration with config generator and server check
 - `SymmetricEncrypter` with `Keyring` and context binding, plus `MigratingDecrypter` and `RsaPrivateKeyDecryptor` to
-  move values written with `openssl_public_encrypt()` to it
+  move values written with `openssl_public_encrypt()` to it; `plaintextCheck` rejects PKCS#1 v1.5 values that OpenSSL
+  "decrypts" to random bytes; tested against Project Wycheproof vectors
 - Agent prompt and migration guide for inventorying asymmetric encryption (`openssl_public_encrypt()` and similar)

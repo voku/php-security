@@ -154,6 +154,7 @@ final readonly class SymmetricEncrypter
 
         $decoded = \base64_decode(\strtr($encoded, '-_', '+/'), true);
 
-        return $decoded === false ? null : $decoded;
+        // reject non-canonical encodings, so every value has exactly one stored form
+        return $decoded === false || self::base64UrlEncode($decoded) !== $encoded ? null : $decoded;
     }
 }

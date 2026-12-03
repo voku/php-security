@@ -39,7 +39,8 @@ The context binds a value to where it is stored: a value copied into another row
 something stable, such as table, column and primary key. Every failure throws `DecryptionFailed`, without saying why.
 
 The stored value is ASCII: `psec1.`, then unpadded Base64url of the key ID, a random 24-byte nonce and the ciphertext
-with its 16-byte tag. The prefix, the key ID and the context are authenticated. Size: `6 + ceil((41 + key ID length +
+with its 16-byte tag. The prefix, the key ID and the context are authenticated. Only the canonical encoding is
+accepted, so each value has exactly one stored form. Size: `6 + ceil((41 + key ID length +
 plaintext length) * 4 / 3)` characters, about 70 characters plus 4/3 of the plaintext for a 7-character key ID.
 
 ## Migrate existing RSA values
@@ -60,6 +61,20 @@ $decrypted = $reader->decrypt($row['iban'], "users.iban:{$row['id']}");
 
 `RsaPrivateKeyDecryptor` expects Base64-encoded values with OAEP padding. Pass `base64: false` for raw binary columns.
 For values written without a padding argument, pass `padding: RsaPadding::Pkcs1v15Insecure`; the name is deliberate.
+
+With PKCS#1 v1.5, current OpenSSL versions usually do not report a corrupted or forged value: they return random bytes
+instead (implicit rejection, a defence against Bleichenbacher's attack). In the Wycheproof test vectors, 20 of 25
+invalid ciphertexts "decrypt" this way. Without a check, the migration would store those bytes as a genuine,
+authenticated value. Pass a check that recognises your real data:
+
+```php
+new RsaPrivateKeyDecryptor(
+    'file:///etc/app/legacy-private.pem',
+    padding: RsaPadding::Pkcs1v15Insecure,
+    plaintextCheck: static fn (string $iban): bool => preg_match('/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/D', $iban) === 1,
+);
+```
+
 For other legacy schemes, such as `openssl_seal()`, implement `LegacyDecryptor`.
 
 Then, in order:
@@ -99,6 +114,13 @@ $encrypter->needsReencryption($stored); // true for values with key "2026-12"
 ```
 
 `MigratingDecrypter::reencrypt()` handles old keys and legacy values in the same batch job.
+
+## Tests
+
+Besides behavioural tests (tampering at every position, truncation, wrong context, rotation, idempotent batch
+migration), the test suite runs [Project Wycheproof](https://github.com/C2SP/wycheproof) vectors for
+XChaCha20-Poly1305, RSA-OAEP and RSA PKCS#1 v1.5 decryption, and a frozen value that every later version must still
+decrypt.
 
 ## Limits
 
