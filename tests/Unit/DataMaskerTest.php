@@ -782,6 +782,58 @@ final class DataMaskerTest extends TestCase
         self::assertSame('fixture-shared-pw', $shared->password, 'the caller object is not modified');
     }
 
+
+    public function testKeyCasesFromTheSec8RunsAreClassified(): void
+    {
+        // Cases collected from the regression tests and reviews of the SEC-8 runs (#1031), invented data only.
+        $masked = (new DataMasker())->mask([
+            'db_password' => 'fixture-1',
+            'newPassword' => 'fixture-2',
+            'user.password' => 'fixture-3',
+            'X-Auth-Token' => 'fixture-4',
+            'api.key' => 'fixture-5',
+            'user2pwd' => 'fixture-6',
+            'password.hash' => 'fixture-7',
+            'tokens' => ['fixture-token-as-key' => 'set'],
+            'dbPassword' => ['fixture-secret-as-key' => 'set'],
+            'username' => 'demo-user',
+            'author_name' => 'Example Author',
+            'co_author' => 'Example Co-Author',
+            'compass_heading' => 'north',
+            'passenger' => 'Example Passenger',
+            'bypass_cache' => true,
+            'passport' => 'kept-by-default',
+        ]);
+
+        self::assertSame([
+            'db_password' => 'XXX',
+            'newPassword' => 'XXX',
+            'user.password' => 'XXX',
+            'X-Auth-Token' => 'XXX',
+            'api.key' => 'XXX',
+            'user2pwd' => 'XXX',
+            'password.hash' => 'XXX',
+            'tokens' => 'XXX',
+            'dbPassword' => 'XXX',
+            'username' => 'demo-user',
+            'author_name' => 'Example Author',
+            'co_author' => 'Example Co-Author',
+            'compass_heading' => 'north',
+            'passenger' => 'Example Passenger',
+            'bypass_cache' => true,
+            'passport' => 'kept-by-default',
+        ], $masked);
+
+        self::assertSame(
+            ['card_pin' => 'XXX', 'pinCode' => 'XXX', 'shipping' => 'demo', 'pinned' => true, 'password' => 'not-configured'],
+            (new DataMasker(['PIN']))->mask(['card_pin' => '0000', 'pinCode' => '1111', 'shipping' => 'demo', 'pinned' => true, 'password' => 'not-configured']),
+        );
+        self::assertSame(
+            ['client.secret_v2' => 'XXX', 'credit card_number' => 'XXX', 'example_client.secret' => 'XXX', 'clientXsecret' => 'kept'],
+            (new DataMasker(['client.secret', 'credit card']))->mask(['client.secret_v2' => 'a', 'credit card_number' => 'b', 'example_client.secret' => 'c', 'clientXsecret' => 'kept']),
+        );
+    }
+
     private static function property(mixed $object, string $name): mixed
     {
         self::assertInstanceOf(\stdClass::class, $object);
