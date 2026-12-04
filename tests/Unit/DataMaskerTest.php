@@ -681,4 +681,111 @@ final class DataMaskerTest extends TestCase
         );
     }
 
+    public function testBracketNotationKeysAreMaskedLikeTheirDottedForm(): void
+    {
+        $masked = (new DataMasker())->mask([
+            'user[password]' => 'fixture-bracket-pw',
+            'form[api_key]' => 'fixture-bracket-key',
+            'x[password][0]' => 'fixture-indexed-pw',
+            'pass[]' => 'fixture-list-pw',
+            'user[name]' => 'Example Name',
+            'form[compass]' => 'north',
+            'items[0][passenger]' => 'Example Passenger',
+            'bypass[mode]' => 'auto',
+        ]);
+
+        self::assertSame([
+            'user[password]' => 'XXX',
+            'form[api_key]' => 'XXX',
+            'x[password][0]' => 'XXX',
+            'pass[]' => 'XXX',
+            'user[name]' => 'Example Name',
+            'form[compass]' => 'north',
+            'items[0][passenger]' => 'Example Passenger',
+            'bypass[mode]' => 'auto',
+        ], $masked);
+
+        self::assertSame(
+            ['card[pin]' => 'XXX', 'shipping[method]' => 'standard'],
+            DataMasker::createStrict()->mask(['card[pin]' => '0000', 'shipping[method]' => 'standard']),
+        );
+    }
+
+    public function testSensitiveWordAfterLongPrefixIsMasked(): void
+    {
+        $key = \str_repeat('segment_', 12) . 'password';
+        $masked = (new DataMasker())->mask([$key => 'fixture-long-prefix-pw', 'user' => 'demo']);
+
+        self::assertSame([$key => 'XXX', 'user' => 'demo'], $masked);
+    }
+
+    public function testLongKeysKeepTheirNameAndAreClassifiedQuickly(): void
+    {
+        $masker = new DataMasker();
+        $harmless = \str_repeat('ab_', 66_667);
+        $camel = \str_repeat('aB', 50_000);
+        $sensitive = \str_repeat('x_', 50_000) . 'password';
+
+        self::assertSame([$harmless => 'v'], $masker->mask([$harmless => 'v']));
+        self::assertSame([$camel => 'v'], DataMasker::createStrict()->mask([$camel => 'v']));
+        self::assertSame([$sensitive => 'XXX', 'user' => 'demo'], $masker->mask([$sensitive => 'fixture-long-pw', 'user' => 'demo']));
+    }
+
+    public function testArrayKeysAreNeverRewritten(): void
+    {
+        $input = ["\xE9\xFF" => 'h1', 'grüße' => 'h2', "x\xC3" => 'h3', 'password' => 'fixture-utf-pw'];
+
+        self::assertSame(
+            ["\xE9\xFF" => 'h1', 'grüße' => 'h2', "x\xC3" => 'h3', 'password' => 'XXX'],
+            DataMasker::createStrict()->mask($input),
+        );
+    }
+
+    public function testSharedAndCyclicObjectGraphsAreWalkedOnce(): void
+    {
+        $shared = new \stdClass();
+        $shared->label = 'shared';
+        $shared->password = 'fixture-shared-pw';
+
+        $node = $shared;
+        for ($i = 0; $i < 40; ++$i) {
+            $parent = new \stdClass();
+            $parent->left = $node;
+            $parent->right = $node;
+            $node = $parent;
+        }
+
+        $cycle = new \stdClass();
+        $cycle->a = new \stdClass();
+        $cycle->b = new \stdClass();
+        $cycle->a->back = $cycle;
+        $cycle->b->back = $cycle;
+        $cycle->a->secret = 'fixture-cycle-secret';
+
+        $masked = (new DataMasker())->mask(['diamond' => $node, 'cycle' => $cycle, 'plain' => $shared]);
+
+        self::assertIsArray($masked);
+        $plain = $masked['plain'];
+        self::assertInstanceOf(\stdClass::class, $plain);
+        self::assertSame('shared', $plain->label);
+        self::assertSame('XXX', $plain->password);
+
+        $leaf = $masked['diamond'];
+        for ($i = 0; $i < 40; ++$i) {
+            $leaf = self::property($leaf, $i % 2 === 0 ? 'left' : 'right');
+        }
+        self::assertSame($plain, $leaf, 'a shared object is masked once and stays shared');
+
+        $maskedCycle = $masked['cycle'];
+        self::assertSame('XXX', self::property(self::property($maskedCycle, 'a'), 'secret'));
+        self::assertSame($maskedCycle, self::property(self::property($maskedCycle, 'b'), 'back'));
+        self::assertSame('fixture-shared-pw', $shared->password, 'the caller object is not modified');
+    }
+
+    private static function property(mixed $object, string $name): mixed
+    {
+        self::assertInstanceOf(\stdClass::class, $object);
+
+        return \get_object_vars($object)[$name] ?? null;
+    }
 }

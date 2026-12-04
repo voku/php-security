@@ -170,6 +170,12 @@ final readonly class DataMasker
     private ?string $sensitiveKeyRegex;
 
     /**
+     * Matches a sensitive word that starts a component of a normalized key (after "_", a digit or a
+     * camelCase transition), at any distance from the start: user[password], x[password][0], a long_prefix_api_key.
+     */
+    private ?string $sensitiveKeyComponentRegex;
+
+    /**
      * @param list<string> $sensitiveKeys
      */
     public function __construct(
@@ -180,11 +186,22 @@ final readonly class DataMasker
         $map = [];
         $shortEscaped = [];
         $longEscaped = [];
+        $shortComponents = [];
+        $longComponents = [];
         foreach ($this->sensitiveKeys as $key) {
             if ($key === '') {
                 continue;
             }
             $map[self::normalizeKey($key)] = true;
+            $component = self::componentKey($key) ?? '';
+            if ($component !== '') {
+                $quotedComponent = \str_replace('_', '_?', \preg_quote($component, '#'));
+                if (\strlen($component) <= 4) {
+                    $shortComponents[] = $quotedComponent;
+                } else {
+                    $longComponents[] = $quotedComponent;
+                }
+            }
             // Treat "_" and "-" as equivalent and optional separators (API_KEY matches api-key, x-api-key, apikey).
             $quoted = \str_replace('_', '[_-]?', \preg_quote($key, '#'));
             if (\strlen($key) <= 4) {
@@ -217,6 +234,18 @@ final readonly class DataMasker
 
         // Optional authorization scheme kept visible in header masks ("Authorization: Bearer XXX").
         $scheme = '(?:(?:Bearer|Basic|Digest|Negotiate|Token)[ \t]++)?';
+
+        $componentAlternatives = [];
+        if ($shortComponents !== []) {
+            $componentAlternatives[] = '(?:' . \implode('|', $shortComponents) . ')' . $shortSuffix;
+        }
+        if ($longComponents !== []) {
+            $componentAlternatives[] = '(?:' . \implode('|', $longComponents) . ')[A-Za-z0-9_]*+';
+        }
+        // Linear: the input only holds [A-Za-z0-9_], so the possessive tails cannot backtrack.
+        $this->sensitiveKeyComponentRegex = $componentAlternatives === []
+            ? null
+            : '#(?:^|(?<=_)|(?<=[0-9])|(?-i:(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])))(?:' . \implode('|', $componentAlternatives) . ')$#i';
 
         if ($keyAlternatives !== []) {
             $keyPattern = '(?:' . \implode('|', $keyAlternatives) . ')';
@@ -378,6 +407,18 @@ final readonly class DataMasker
      */
     public function mask(mixed $data, int $depth = 0): mixed
     {
+        /** @var \SplObjectStorage<\stdClass, \stdClass> $copies */
+        $copies = new \SplObjectStorage();
+
+        return $this->maskValue($data, $depth, $copies);
+    }
+
+    /**
+     * @param \SplObjectStorage<\stdClass, \stdClass> $copies masked copy per walked object, so shared and
+     *                                                        cyclic object graphs are walked once (linear, terminates)
+     */
+    private function maskValue(mixed $data, int $depth, \SplObjectStorage $copies): mixed
+    {
         if ($depth >= 64) {
             return $this->mask;
         }
@@ -392,7 +433,7 @@ final readonly class DataMasker
                 if ($this->isSensitiveKey((string) $key)) {
                     $masked[$key] = $this->mask;
                 } else {
-                    $masked[$key] = $this->mask($value, $depth + 1);
+                    $masked[$key] = $this->maskValue($value, $depth + 1, $copies);
                 }
             }
 
@@ -400,13 +441,17 @@ final readonly class DataMasker
         }
 
         if ($data instanceof \JsonSerializable) {
-            return $this->mask($data->jsonSerialize(), $depth + 1);
+            return $this->maskValue($data->jsonSerialize(), $depth + 1, $copies);
         }
 
         if ($data instanceof \stdClass) {
+            if ($copies->offsetExists($data)) {
+                return $copies->offsetGet($data);
+            }
             $copy = new \stdClass();
+            $copies->offsetSet($data, $copy);
             foreach (\get_object_vars($data) as $key => $value) {
-                $copy->{$key} = $this->isSensitiveKey((string) $key) ? $this->mask : $this->mask($value, $depth + 1);
+                $copy->{$key} = $this->isSensitiveKey((string) $key) ? $this->mask : $this->maskValue($value, $depth + 1, $copies);
             }
 
             return $copy;
@@ -531,11 +576,34 @@ final readonly class DataMasker
             return true;
         }
 
-        return \preg_match($this->sensitiveKeyRegex, $key) === 1;
+        if (\preg_match($this->sensitiveKeyRegex, $key) === 1) {
+            return true;
+        }
+
+        // Bracket, dotted or very long keys: compare word components (user[password] -> user_password).
+        $component = self::componentKey($key);
+        if ($component === null) {
+            // Fail closed: if PCRE cannot split the key, treat it as sensitive.
+            return true;
+        }
+
+        return $component !== ''
+            && $this->sensitiveKeyComponentRegex !== null
+            && \preg_match($this->sensitiveKeyComponentRegex, $component) !== 0;
     }
 
     private static function normalizeKey(string $key): string
     {
         return \str_replace('-', '_', \strtoupper($key));
+    }
+
+    /**
+     * Replaces every run of other characters with one "_" and trims it at both ends; the case is kept for camelCase.
+     */
+    private static function componentKey(string $key): ?string
+    {
+        $component = \preg_replace('#[^A-Za-z0-9]++#', '_', $key);
+
+        return $component === null ? null : \trim($component, '_');
     }
 }

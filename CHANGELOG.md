@@ -11,5 +11,7 @@
 - `DataMasker` masks prefixed and header-style keys (`new_password`, `client_secret`, `X-Api-Key`, `Authorization`, `Cookie`) and
   common log formats: raw query strings, header/YAML/INI lines, JSON-escaped text, var_dump/var_export/serialize dumps,
   connection strings and URL or CLI credentials
+- `DataMasker` also masks bracket and long-prefixed array keys (`user[password]`, `x[password][0]`, `card[pin]` in strict mode),
+  keeps every array key unchanged, and walks shared or cyclic `stdClass` graphs once instead of expanding them
 - Trusted-proxy aware client IP resolver
 - Optional Fail2ban integration with config generator and server check
