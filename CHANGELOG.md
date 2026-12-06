@@ -13,3 +13,11 @@
   connection strings and URL or CLI credentials
 - Trusted-proxy aware client IP resolver
 - Optional Fail2ban integration with config generator and server check
+- `SymmetricEncrypter` with `Keyring` and context binding, plus `MigratingDecrypter` and `RsaPrivateKeyDecryptor` to
+  move values written with `openssl_public_encrypt()` to it; `plaintextCheck` rejects PKCS#1 v1.5 values that OpenSSL
+  "decrypts" to random bytes; tested against Project Wycheproof vectors
+- `CryptoScanner`: first-pass inventory of public-key cryptography in PHP code and Composer files, reporting matched
+  terms only and never opening secret or key files
+- `php-post-quantum` agent skill: inventory, classification, ranking and safe migration for PHP applications, adapted
+  from Factory AI's migrate-post-quantum (see NOTICE.md)
+- Agent prompt and migration guide for inventorying asymmetric encryption (`openssl_public_encrypt()` and similar)

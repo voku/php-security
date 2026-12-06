@@ -24,6 +24,9 @@ composer require voku/php-security
   PSR-15 middleware or use the components directly.
 - **Build on focused components.** Use guards for NUL bytes, headers and paths, XSS sanitization powered by
   [voku/anti-xss](https://github.com/voku/anti-xss), trusted-proxy client IP resolution, and optional response headers.
+- **Migrate away from RSA.** Replace `openssl_public_encrypt()` where the same application encrypts and decrypts, with
+  versioned symmetric encryption, key rotation and a migration path for existing values. Find what to migrate with
+  `CryptoScanner` and the [PHP post-quantum skill](skills/php-post-quantum/SKILL.md).
 - **Extend deliberately.** Add your own rules, try them in report-only mode and define the decisions that fit your application.
 
 Installing a package does not automatically protect requests: connect it to your application and configure a reporter to
@@ -37,6 +40,9 @@ see observe-mode findings. Start with [integration and rollout](docs/integration
 - [Reporting](docs/reporting.md) — loggers, events, privacy and report format
 - [Components](docs/components.md) — guards, sanitizers, client IPs, headers and correlation
 - [Fail2ban](docs/fail2ban.md) — optional integration for confirmed events
+- [Replacing `openssl_public_encrypt()`](docs/crypto.md) — authenticated symmetric encryption, key rotation and migration of existing RSA values
+- [PHP post-quantum skill](skills/php-post-quantum/SKILL.md) — agent skill to inventory, rank and migrate public-key cryptography in a PHP application, with the `CryptoScanner` first pass
+- [Asymmetric encryption inventory](docs/agent-prompts/asymmetric-encryption-inventory.md) — agent prompt and migration guide for `openssl_public_encrypt()` and similar calls
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
 
 ## Set the right expectations

@@ -34,6 +34,8 @@
         "voku/agent-loop": "^0.21.9"
     },
     "suggest": {
+        "ext-openssl": "Needed for RsaPrivateKeyDecryptor",
+        "ext-sodium": "Needed for SymmetricEncrypter",
         "psr/event-dispatcher": "Needed for the PSR-14 reporter",
         "psr/http-factory": "Needed for the PSR-15 middleware",
         "psr/http-message": "Needed for the PSR-15 middleware",
