@@ -7,6 +7,7 @@ the post-quantum migration is about, plus the PKCS#1 v1.5 padding that `openssl_
 The `Crypto` components replace such call sites with authenticated symmetric encryption from `ext-sodium`
 (XChaCha20-Poly1305 with 256-bit keys) and migrate existing values without downtime. They add no new or experimental
 cryptography. To find and classify your call sites first, use the
+[PHP post-quantum skill](../skills/php-post-quantum/SKILL.md) or the shorter
 [asymmetric encryption inventory](agent-prompts/asymmetric-encryption-inventory.md).
 
 > Not a replacement for encryption **between different parties**, e.g. a web server that may only encrypt and an

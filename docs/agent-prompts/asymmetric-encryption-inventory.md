@@ -4,6 +4,9 @@ A prompt for a coding agent (or a human reviewer) that finds and classifies ever
 `openssl_public_encrypt()`, in a PHP codebase. It only collects facts and changes no code. The classification
 decides what replaces each call site; see [What to do with the result](#what-to-do-with-the-result).
 
+For a full inventory of a PHP application (signatures, tokens, TLS settings and Composer dependencies as well), with
+severity rules and a first-pass scanner, use the [PHP post-quantum skill](../../skills/php-post-quantum/SKILL.md).
+
 This is migration guidance, not a cryptographic review. It does not replace one.
 
 ## The prompt
