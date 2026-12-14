@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace voku\PhpSecurity;
 
+use voku\PhpSecurity\Detection\Exclusion;
 use voku\PhpSecurity\Detection\Rule;
 use voku\PhpSecurity\Detection\Rule\BidiControlRule;
 use voku\PhpSecurity\Detection\Rule\CommandInjectionRule;
@@ -116,6 +117,20 @@ enum SecurityLevel: int
                 new SsrfRule(),
                 new TemplateInjectionRule(),
             ],
+        };
+    }
+
+    /**
+     * Up to Standard, only the headers which applications usually print or store are inspected. Strict and Max inspect
+     * every header (besides cookies and credentials, see RequestInput), e.g. "X-Forwarded-Host" or your own "X-..." headers.
+     *
+     * @return list<Exclusion>
+     */
+    public function exclusions(): array
+    {
+        return match ($this) {
+            self::Observe, self::Basic, self::Standard => [Exclusion::headersExcept(['User-Agent', 'Referer'])],
+            self::Strict, self::Max => [],
         };
     }
 

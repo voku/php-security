@@ -14,7 +14,10 @@ use voku\PhpSecurity\Detection\InputSource;
  */
 final readonly class RequestInput
 {
-    private const array INSPECTED_HEADERS = ['User-Agent', 'Referer'];
+    /**
+     * Cookies are a part of their own, and credentials may look like anything (like the password fields of a body).
+     */
+    private const array SKIPPED_HEADERS = ['Cookie', 'Authorization', 'Proxy-Authorization'];
 
     /**
      * @param list<array{InputSource, array<array-key, mixed>}> $parts
@@ -32,10 +35,9 @@ final readonly class RequestInput
     public static function fromGlobals(?array $parsedBody = null): self
     {
         $headers = [];
-        foreach (self::INSPECTED_HEADERS as $name) {
-            $value = $_SERVER['HTTP_' . \strtoupper(\str_replace('-', '_', $name))] ?? null;
-            if (\is_string($value)) {
-                $headers[$name] = $value;
+        foreach ($_SERVER as $key => $value) {
+            if (\is_string($key) && \is_string($value) && (\str_starts_with($key, 'HTTP_') || $key === 'CONTENT_TYPE')) {
+                $headers[self::headerName(\strtr(\substr($key, $key === 'CONTENT_TYPE' ? 0 : 5), '_', '-'))] = $value;
             }
         }
 
@@ -60,7 +62,7 @@ final readonly class RequestInput
                 [InputSource::Query, $_GET],
                 [InputSource::Body, $parsedBody ?? $_POST],
                 [InputSource::Cookie, $_COOKIE],
-                [InputSource::Header, $headers],
+                [InputSource::Header, \array_diff_key($headers, \array_flip(self::SKIPPED_HEADERS))],
                 [InputSource::FileName, $fileNames],
             ],
             $parsedBody === null
@@ -111,10 +113,8 @@ final readonly class RequestInput
     public static function fromPsr7(ServerRequestInterface $request): self
     {
         $headers = [];
-        foreach (self::INSPECTED_HEADERS as $name) {
-            if ($request->hasHeader($name)) {
-                $headers[$name] = $request->getHeaderLine($name);
-            }
+        foreach (\array_keys($request->getHeaders()) as $name) {
+            $headers[self::headerName((string) $name)] = $request->getHeaderLine((string) $name);
         }
 
         $parsedBody = $request->getParsedBody();
@@ -129,11 +129,19 @@ final readonly class RequestInput
                 // an object body is kept as one value, the inspection decides whether it supports the type
                 [InputSource::Body, \is_object($parsedBody) ? self::objectToArray($parsedBody) : ($parsedBody ?? [])],
                 [InputSource::Cookie, $request->getCookieParams()],
-                [InputSource::Header, $headers],
+                [InputSource::Header, \array_diff_key($headers, \array_flip(self::SKIPPED_HEADERS))],
                 [InputSource::FileName, self::psr7FileNames($request->getUploadedFiles())],
             ],
             $parsedBody === null && $hasBody,
         );
+    }
+
+    /**
+     * One spelling for the reports and the exclusions: "User-Agent" for "HTTP_USER_AGENT" and "user-agent".
+     */
+    private static function headerName(string $name): string
+    {
+        return \ucwords(\strtolower($name), '-');
     }
 
     private static function decodePath(string $uri): string

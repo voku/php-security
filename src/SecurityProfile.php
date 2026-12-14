@@ -274,7 +274,7 @@ final readonly class SecurityProfile
         /** @var non-empty-list<Rule> $rules */
         $rules = [...$this->level->rules(), ...$this->extraRules];
 
-        return IntrusionDetector::fromRules($rules, $this->exclusions, $this->limits);
+        return IntrusionDetector::fromRules($rules, [...$this->exclusions, ...$this->level->exclusions()], $this->limits);
     }
 
     public function buildPolicy(): DecisionPolicy

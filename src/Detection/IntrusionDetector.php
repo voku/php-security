@@ -52,11 +52,13 @@ final readonly class IntrusionDetector
     }
 
     /**
+     * All rules. Of the headers, only "User-Agent" and "Referer" are inspected (like up to the Standard level).
+     *
      * @param list<Exclusion> $exclusions added to the default exclusion of password fields
      */
     public static function defaults(array $exclusions = [], InspectionLimits $limits = new InspectionLimits()): self
     {
-        return self::fromRules(self::defaultRules(), $exclusions, $limits);
+        return self::fromRules(self::defaultRules(), [...$exclusions, ...SecurityLevel::Standard->exclusions()], $limits);
     }
 
     /**
@@ -67,7 +69,7 @@ final readonly class IntrusionDetector
         array $exclusions = [],
         InspectionLimits $limits = new InspectionLimits(),
     ): self {
-        return self::fromRules($level->rules(), $exclusions, $limits);
+        return self::fromRules($level->rules(), [...$exclusions, ...$level->exclusions()], $limits);
     }
 
     /**
