@@ -10,6 +10,7 @@ use voku\PhpSecurity\Correlation\AnomalyTracker;
 use voku\PhpSecurity\Correlation\FileStorage;
 use voku\PhpSecurity\Correlation\InMemoryStorage;
 use voku\PhpSecurity\Detection\InputSource;
+use voku\PhpSecurity\Detection\IntrusionDetector;
 use voku\PhpSecurity\Detection\Rule\CommandInjectionRule;
 use voku\PhpSecurity\Detection\Rule\SerializedObjectRule;
 use voku\PhpSecurity\Detection\Rule\SsrfRule;
@@ -108,6 +109,16 @@ final class SecurityAuditTest extends TestCase
         self::assertTrue($cmd->matches("foo\rcat /etc/passwd"));
         self::assertTrue($cmd->matches(';cat$IFS/etc/passwd'));
         self::assertTrue($cmd->matches('1|whoami'));
+    }
+
+    public function testCommandInjectionRuleIsNotDisabledByLineBreakPadding(): void
+    {
+        // about 10 kB of line breaks made the pattern fail (JIT stack limit), so the rule was skipped for the value
+        $result = IntrusionDetector::defaults()->inspect(\str_repeat("\n", 30_000) . '; cat /etc/passwd');
+
+        self::assertSame([], $result->failedRuleIds);
+        self::assertTrue($result->hasRule(CommandInjectionRule::ID));
+        self::assertFalse((new CommandInjectionRule())->matches(\str_repeat("\r\n \t", 8_000)));
     }
 
     public function testTemplateInjectionJavaQuotedAndPythonTraversal(): void
