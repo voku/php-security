@@ -681,4 +681,48 @@ final class DataMaskerTest extends TestCase
         );
     }
 
+    public function testBlocksWithoutEndAreMaskedToTheEndOfTheInput(): void
+    {
+        $masker = new DataMasker();
+
+        // e.g. truncated log lines: the value cannot be told apart from what follows it
+        self::assertSame('<password>XXX', $masker->mask('<password>abc<![CDATA[secret'));
+        self::assertSame('{"password": "XXX"', $masker->mask('{"password": {"old": "secret1", "new": "sec'));
+        self::assertSame('{"body":"{\\"password\\":\\"XXX\\"', $masker->mask('{"body":"{\\"password\\":[\\"secret1\\",\\"sec'));
+        self::assertSame('[password] => XXX', $masker->mask("[password] => Array\n(\n    [0] => secret1\n    [1] => sec"));
+        self::assertSame('[password] => XXX', $masker->mask("[password] => array(2) {\n  [0]=>\n  string(7) \"secret1\""));
+        self::assertSame("'password' => 'XXX'", $masker->mask("'password' => array (\n  0 => 'secret1',\n  1 => 'sec"));
+        self::assertSame("'password' => 'XXX'", $masker->mask("'password' => string(6) \"secr"));
+
+        // complete blocks keep what follows them
+        self::assertSame('<password>XXX</password> ok', $masker->mask('<password>abc<![CDATA[secret]]></password> ok'));
+        self::assertSame('{"password": "XXX", "user": "bob"}', $masker->mask('{"password": {"old": "secret1"}, "user": "bob"}'));
+        self::assertSame(
+            'curl -u alice:XXX https://a curl -u bob:XXX https://b',
+            $masker->mask('curl -u alice:secret1 https://a curl -u bob:secret2 https://b'),
+        );
+        self::assertSame('mysql -u root mysql -pXXX', $masker->mask('mysql -u root mysql -pS3cret'));
+    }
+
+    public function testManyBlocksWithoutEndNeedLinearTime(): void
+    {
+        $masker = DataMasker::createStrict();
+        $units = [
+            '<password>a<![CDATA[',
+            '"password": [',
+            '\\"password\\": [',
+            '[password] => Array (',
+            "'password' => array(1) {",
+            "'password' => string(1) \"",
+            'mysql -u"password":',
+            'mysql curl -u ',
+        ];
+
+        // every start searched the rest of the input again: about 2 seconds per unit, now a few milliseconds
+        $start = \hrtime(true);
+        foreach ($units as $unit) {
+            $masker->mask(\str_repeat($unit, \intdiv(131_072, \strlen($unit))) . 'x');
+        }
+        self::assertLessThan(4.0, (\hrtime(true) - $start) / 1e9);
+    }
 }
