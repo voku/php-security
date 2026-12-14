@@ -145,6 +145,10 @@ final class SecurityAuditTest extends TestCase
         self::assertTrue($ssti->matches("\${T('java.lang.Runtime')}"));
         self::assertTrue($ssti->matches("{{''.__class__.__mro__}}"));
         self::assertTrue($ssti->matches("{{'7'*7}}"));
+        // the search stops at the next "{{", which is found on its own
+        self::assertTrue($ssti->matches('{{ a {{ b.__class__ }}'));
+        self::assertFalse($ssti->matches('{{ a }} b.__class__'));
+        self::assertFalse($ssti->matches(\str_repeat('{', 32_768)));
     }
 
     #[BackupGlobals(true)]
