@@ -18,7 +18,19 @@ final readonly class Exclusion
         private array $ruleIds,
         private ?InputSource $source,
         private bool $matchFieldName = false,
+        private bool $exceptHeaders = false,
     ) {
+    }
+
+    /**
+     * Skips all rules for every header besides the given ones, e.g. for the headers which no code of the application reads.
+     * Unlike the other exclusions, it also skips the names of these headers.
+     *
+     * @param list<string> $names e.g. ['User-Agent', 'Referer']
+     */
+    public static function headersExcept(array $names): self
+    {
+        return new self(\array_map(\strtolower(...), $names), [], InputSource::Header, exceptHeaders: true);
     }
 
     /**
@@ -71,6 +83,10 @@ final readonly class Exclusion
 
         if ($this->ruleIds !== [] && !\in_array($ruleId, $this->ruleIds, true)) {
             return false;
+        }
+
+        if ($this->exceptHeaders) {
+            return !\in_array(\strtolower((string) ($location->path[0] ?? '')), $this->segments, true);
         }
 
         if ($this->matchFieldName) {

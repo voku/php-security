@@ -20,3 +20,14 @@
 - The correlation storages are bounded: `InMemoryStorage` keeps at most 10,000 identities and `FileStorage` removes the
   files of expired identities (`FileStorage::purge()`)
 - `NullByteGuard::assertNoneInArray()` also checks `stdClass` objects and `SecurityHeaders` rejects invalid header names
+- Levels: `Standard`, `Strict` and `Max` block if a rule could not run, also with `withBlockIncomplete(false)`
+  (`Policy::enforce(blockFailed: ...)`, by default like `blockIncomplete`); a failed report-only rule never blocks
+- Levels: `Standard` blocks a single `CMD-001` finding
+- Levels: `Strict` and `Max` inspect all request headers besides `Authorization` and `Proxy-Authorization`; the other
+  levels and `IntrusionDetector::defaults()` keep `User-Agent` and `Referer` with the new `Exclusion::headersExcept()`.
+  `RequestInput` now contains all these headers, so a detector built without this exclusion inspects them
+- The media type which the client sent for an upload is inspected. The locations of PSR-7 uploads changed from
+  `file_name.<field>` to `file_name.<field>.name` and `file_name.<field>.type`
+- `SecurityProfile::withPreview()` records what a stricter level would decide (`preview_decision` in the report) without
+  enforcing it
+- `php-security level:advise --reports=FILE [--level=LEVEL]` counts what each level would block of recorded reports

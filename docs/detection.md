@@ -30,12 +30,47 @@ Similar to PHPStan (`0..max`), [`SecurityLevel`](../src/SecurityLevel.php) offer
 | Level | Name | Behavior |
 |-------|------|----------|
 | `0` | `Observe` | Runs balanced detection rules, **never blocks** (`Decision::Report` only) |
-| `1` | `Basic` | Deterministic criticals + low-false-positive core rules (`INPUT-001`, `SSRF-001`, `SQL-001`, `PATH-001`, `PHP-001`), threshold `8`, `blockIncomplete: false` |
-| `2` | `Standard` | Balanced out-of-the-box web default (`+ XSS-001`, `CMD-001`, `PHP-002`), threshold `8`, `blockIncomplete: false` |
-| `3` | `Strict` | All 12 rules, threshold `4` (blocks single High findings), `blockIncomplete: true` |
-| `4` | `Max` | All 12 rules, threshold `2` (blocks even Low severity anomalies), `blockIncomplete: true` |
+| `1` | `Basic` | Deterministic criticals + low-false-positive core rules (`INPUT-001`, `SSRF-001`, `SQL-001`, `PATH-001`, `PHP-001`), threshold `8`, `blockIncomplete: false`, a failed rule only reports |
+| `2` | `Standard` | Balanced out-of-the-box web default (`+ XSS-001`, `CMD-001`, `PHP-002`), threshold `8`, `CMD-001` blocks alone, a failed rule blocks, `blockIncomplete: false` |
+| `3` | `Strict` | All 12 rules, all request headers, threshold `4` (blocks single High findings), `blockIncomplete: true` |
+| `4` | `Max` | All 12 rules, all request headers, threshold `2` (blocks even Low severity anomalies), `blockIncomplete: true` |
 
-> **Incomplete and failed inspections on `Basic` and `Standard`:** Both levels set `blockIncomplete: false` so large legitimate payloads do not cause lockouts during early rollout. Until you opt in with `SecurityProfile::level(...)->withBlockIncomplete(true)` or step up to `Strict`/`Max`, any `Incomplete` or `Failed` status without a prior blocking finding returns `Decision::Report` instead of `Decision::Block`—including inputs exceeding `InspectionLimits` (`maxDepth`: 16, `maxValues`: 2,000, `maxValueBytes`: 32,768 bytes, `maxTotalBytes`: 262,144 bytes), `fromGlobalsWithJsonFallback()` bodies over `maxJsonBytes` (524,288 bytes), non-JSON/unparsed or non-`stdClass` PSR-7 object bodies, and rule failures such as PCRE backtrack errors. On `Basic` (`INPUT-001`, `SSRF-001`, `SQL-001`, `PATH-001`, `PHP-001`) and `Standard` (`threshold: 8`), only `INPUT-001` blocks alone via `alwaysBlockRuleIds`; single High findings (weight `4`) and, on `Standard`, `CMD-001` (weight `5`) only report unless combined with another rule.
+> **Incomplete inspections on `Basic` and `Standard`:** Both levels set `blockIncomplete: false` so large legitimate payloads do not cause lockouts during early rollout. Until you opt in with `SecurityProfile::level(...)->withBlockIncomplete(true)` or step up to `Strict`/`Max`, an `Incomplete` status without a prior blocking finding returns `Decision::Report` instead of `Decision::Block`—including inputs exceeding `InspectionLimits` (`maxDepth`: 16, `maxValues`: 2,000, `maxValueBytes`: 32,768 bytes, `maxTotalBytes`: 262,144 bytes), `fromGlobalsWithJsonFallback()` bodies over `maxJsonBytes` (524,288 bytes) and non-JSON/unparsed or non-`stdClass` PSR-7 object bodies.
+>
+> **Failed rules:** A rule which could not run (e.g. a PCRE backtrack error) only reports on `Basic` and blocks from `Standard` on, also with `withBlockIncomplete(false)`: a big legitimate form reaches a limit, it does not break a rule. A failed report-only rule never blocks.
+>
+> **Single findings:** On `Basic` and `Standard` (`threshold: 8`) a single High finding (weight `4`) only reports unless it is combined with another rule. `INPUT-001` blocks alone on both levels and `CMD-001` on `Standard` (`alwaysBlockRuleIds`). `CMD-001` also matches text *about* commands, such as ``Run `ls -la` to list the files``: exclude such fields (see [false positives](#false-positives)) or go back to `withAlwaysBlockRuleIds(['INPUT-001'])`.
+
+### Headers
+
+`Observe`, `Basic` and `Standard` inspect the `User-Agent` and `Referer` headers. `Strict` and `Max` inspect every request
+header, besides `Authorization` and `Proxy-Authorization` (credentials) and `Cookie` (inspected as cookies). The levels do
+this with `Exclusion::headersExcept(['User-Agent', 'Referer'])`, and `IntrusionDetector::defaults()` has the same exclusion.
+A detector which you build from rules without it inspects all headers of a `RequestInput`. Headers which a level does
+not inspect still count towards the inspection limits; they come after the query, body and cookies.
+
+### Try the next level first
+
+```php
+$monitor = SecurityProfile::standard()
+    ->withPreview(SecurityLevel::Strict)
+    ->withReporters([new JsonLinesReporter(new FileLineWriter('/var/log/my-app/security.jsonl'))])
+    ->buildMonitor();
+```
+
+The request is inspected once, with everything the stricter level inspects. The decision is still the one of `Standard`;
+what `Strict` would have decided is in `preview_decision` of the report, and a request which only the preview would block
+is reported too. The findings of such a report are the ones of the stricter level.
+
+```sh
+vendor/bin/php-security level:advise --reports=/var/log/my-app/security.jsonl --level=strict
+```
+
+This counts, for every level, the recorded reports which the level would block, and with `--level` it lists the rules
+and fields of the reports which this level would block in addition. Its limits: only reported requests are in the file,
+a level is only judged correctly from reports of a setup which inspects at least as much (the level itself, a stricter
+one, or a preview of it), the extra rules, exclusions and overrides of your profile are not known to the command, a
+report lists at most 20 findings, and it does not say in which field a rule failed.
 
 Framework presets exclude rules by field name across the application, not by route or authorization. Review these exclusions carefully; use narrowly scoped rules or application-specific integration when possible.
 
@@ -56,7 +91,8 @@ a bypass. If your application accepts big texts, raise the limits or set `blockI
 IntrusionDetector::defaults(limits: new InspectionLimits(maxValueBytes: 100_000, maxTotalBytes: 500_000));
 ```
 
-Not inspected at all: uploaded file contents, raw bodies, and headers besides `User-Agent` and `Referer`.
+Not inspected at all: uploaded file contents, raw bodies, and on the levels below `Strict` the headers besides
+`User-Agent` and `Referer`.
 
 JSON bodies: PHP does not parse them, so pass the decoded array to `RequestInput::fromGlobals($json)`. With PSR-7 the body
 parser of your framework has to run first.

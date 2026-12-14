@@ -52,11 +52,13 @@ final readonly class IntrusionDetector
     }
 
     /**
+     * All rules. Of the headers, only "User-Agent" and "Referer" are inspected (like up to the Standard level).
+     *
      * @param list<Exclusion> $exclusions added to the default exclusion of password fields
      */
     public static function defaults(array $exclusions = [], InspectionLimits $limits = new InspectionLimits()): self
     {
-        return self::fromRules(self::defaultRules(), $exclusions, $limits);
+        return self::fromRules(self::defaultRules(), [...$exclusions, ...SecurityLevel::Standard->exclusions()], $limits);
     }
 
     /**
@@ -67,7 +69,7 @@ final readonly class IntrusionDetector
         array $exclusions = [],
         InspectionLimits $limits = new InspectionLimits(),
     ): self {
-        return self::fromRules($level->rules(), $exclusions, $limits);
+        return self::fromRules($level->rules(), [...$exclusions, ...$level->exclusions()], $limits);
     }
 
     /**
@@ -123,6 +125,32 @@ final readonly class IntrusionDetector
     public function inspect(array|string $input, InputSource $source = InputSource::Custom): InspectionResult
     {
         return $this->inspectRequest(new RequestInput([[$source, \is_array($input) ? $input : [$input]]]));
+    }
+
+    /**
+     * The part of a result which this detector would have found itself. The result has to come from a detector with the
+     * same limits which finds at least as much: all rules of this one, and not more exclusions.
+     *
+     * A failed rule has no location: it is kept if this detector has the rule, also if it failed where this detector
+     * does not inspect.
+     */
+    public function partOf(InspectionResult $result): InspectionResult
+    {
+        $ruleIds = \array_map(static fn (Rule $rule): string => $rule->id(), $this->rules);
+        $findings = [];
+        foreach ($result->findings as $finding) {
+            if (!\in_array($finding->ruleId, $ruleIds, true)) {
+                continue;
+            }
+            foreach ($this->exclusions as $exclusion) {
+                if ($exclusion->applies($finding->ruleId, $finding->location)) {
+                    continue 2;
+                }
+            }
+            $findings[] = $finding;
+        }
+
+        return new InspectionResult($findings, $result->incompleteReasons, \array_values(\array_intersect($result->failedRuleIds, $ruleIds)));
     }
 
     public function inspectRequest(RequestInput $input): InspectionResult

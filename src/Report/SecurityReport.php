@@ -21,7 +21,9 @@ final readonly class SecurityReport implements \JsonSerializable
     private const int MAX_FINDINGS = 20;
 
     /**
-     * @param non-empty-string $id unique per report, e.g. for deduplication or as reference in an error page
+     * @param non-empty-string $id              unique per report, e.g. for deduplication or as reference in an error page
+     * @param Decision|null    $previewDecision what a stricter setup would have decided, see SecurityProfile::withPreview();
+     *                                          the result then contains what that setup found
      */
     public function __construct(
         public string $id,
@@ -29,6 +31,7 @@ final readonly class SecurityReport implements \JsonSerializable
         public InspectionResult $result,
         public Decision $decision,
         public ReportContext $context = new ReportContext(),
+        public ?Decision $previewDecision = null,
     ) {
     }
 
@@ -37,8 +40,9 @@ final readonly class SecurityReport implements \JsonSerializable
         Decision $decision,
         ReportContext $context = new ReportContext(),
         \DateTimeImmutable $time = new \DateTimeImmutable(),
+        ?Decision $previewDecision = null,
     ): self {
-        return new self(\bin2hex(\random_bytes(16)), $time, $result, $decision, $context);
+        return new self(\bin2hex(\random_bytes(16)), $time, $result, $decision, $context, $previewDecision);
     }
 
     public function isBlocked(): bool
@@ -55,6 +59,7 @@ final readonly class SecurityReport implements \JsonSerializable
      *     id: string,
      *     time: string,
      *     decision: string,
+     *     preview_decision: string|null,
      *     inspection_status: string,
      *     score: int,
      *     rule_ids: list<string>,
@@ -85,6 +90,7 @@ final readonly class SecurityReport implements \JsonSerializable
             'id' => $this->id,
             'time' => $this->time->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z'),
             'decision' => $this->decision->value,
+            'preview_decision' => $this->previewDecision?->value,
             'inspection_status' => $this->result->status()->value,
             'score' => $this->result->score(),
             'rule_ids' => $this->result->ruleIds(),
