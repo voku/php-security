@@ -9,7 +9,8 @@ use Psr\Http\Message\UploadedFileInterface;
 use voku\PhpSecurity\Detection\InputSource;
 
 /**
- * Snapshot of the inspectable parts of a request. Uploaded file *contents* are not part of it.
+ * Snapshot of the inspectable parts of a request. Of an uploaded file, the name and the media type which the client sent
+ * are part of it, its *contents* are not.
  */
 final readonly class RequestInput
 {
@@ -48,7 +49,8 @@ final readonly class RequestInput
         $fileNames = [];
         foreach ($_FILES as $field => $file) {
             if (\is_array($file)) {
-                $fileNames[$field] = ['name' => $file['name'] ?? '', 'full_path' => $file['full_path'] ?? ''];
+                // "type" is the media type which the client sent, PHP does not check it
+                $fileNames[$field] = ['name' => $file['name'] ?? '', 'full_path' => $file['full_path'] ?? '', 'type' => $file['type'] ?? ''];
             }
         }
 
@@ -171,7 +173,7 @@ final readonly class RequestInput
         $names = [];
         foreach ($files as $field => $file) {
             if ($file instanceof UploadedFileInterface) {
-                $names[$field] = $file->getClientFilename();
+                $names[$field] = ['name' => $file->getClientFilename(), 'type' => $file->getClientMediaType()];
             } elseif (\is_array($file)) {
                 $names[$field] = self::psr7FileNames($file);
             }

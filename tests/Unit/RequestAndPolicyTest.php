@@ -24,6 +24,7 @@ use voku\PhpSecurity\Policy\Policy;
 use voku\PhpSecurity\Report\ReportContext;
 use voku\PhpSecurity\Report\SecurityReport;
 use voku\PhpSecurity\Request\RequestInput;
+use voku\PhpSecurity\SecurityLevel;
 use voku\PhpSecurity\SecurityMonitor;
 
 final class RequestAndPolicyTest extends TestCase
@@ -52,6 +53,25 @@ final class RequestAndPolicyTest extends TestCase
         yield 'cookie' => [$request->withCookieParams(['q' => '1 or 1=1']), InputSource::Cookie];
         yield 'header' => [$request->withHeader('User-Agent', '1 or 1=1'), InputSource::Header];
         yield 'file name' => [$request->withUploadedFiles(['f' => [$file]]), InputSource::FileName];
+        yield 'file type' => [
+            $request->withUploadedFiles(['f' => new UploadedFile(Stream::create(''), 0, \UPLOAD_ERR_OK, 'x.png', 'image/png"><script>alert(1)</script>')]),
+            InputSource::FileName,
+        ];
+    }
+
+    public function testUsualMediaTypesOfUploadsAreClean(): void
+    {
+        $detector = IntrusionDetector::forLevel(SecurityLevel::Max);
+        $types = [
+            'image/png', 'image/svg+xml', 'text/html', 'text/plain; charset=utf-8', 'application/pdf', 'application/octet-stream',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/x-php', 'text/javascript', '',
+        ];
+        foreach ($types as $type) {
+            $files = ['f' => new UploadedFile(Stream::create(''), 0, \UPLOAD_ERR_OK, 'report.pdf', $type)];
+            $request = (new ServerRequest('POST', 'https://example.com/'))->withParsedBody([])->withUploadedFiles($files);
+
+            self::assertTrue($detector->inspectRequest(RequestInput::fromPsr7($request))->isClean(), $type);
+        }
     }
 
     public function testUnparsedPsr7BodyIsNotClean(): void
@@ -78,12 +98,15 @@ final class RequestAndPolicyTest extends TestCase
         $_GET = ['q' => '1 or 1=1'];
         $_POST = [];
         $_COOKIE = ['c' => "\0"];
-        $_FILES = ['f' => ['name' => ['../../x'], 'full_path' => [''], 'tmp_name' => ['/tmp/x'], 'error' => [0], 'size' => [1]]];
+        $_FILES = [
+            'f' => ['name' => ['../../x'], 'full_path' => [''], 'tmp_name' => ['/tmp/x'], 'error' => [0], 'size' => [1]],
+            'g' => ['name' => 'x.png', 'full_path' => 'x.png', 'type' => "image/png' or 1=1 -- ", 'tmp_name' => '/tmp/y', 'error' => 0, 'size' => 1],
+        ];
 
         $result = IntrusionDetector::defaults()->inspectRequest(RequestInput::fromGlobals());
         $locations = \array_map(static fn ($finding): string => $finding->location->toLogString(), $result->findings);
 
-        self::assertSame(['query.q', 'cookie.c', 'file_name.f.name.0'], $locations);
+        self::assertSame(['query.q', 'cookie.c', 'file_name.f.name.0', 'file_name.g.type'], $locations);
     }
 
     #[BackupGlobals(true)]
