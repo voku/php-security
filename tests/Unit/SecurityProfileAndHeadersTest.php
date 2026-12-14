@@ -81,27 +81,38 @@ final class SecurityProfileAndHeadersTest extends TestCase
         $bidiOnly = new RequestInput([[InputSource::Query, ['q' => "abc\u{202E}def"]]]);
         $sqliAndXss = new RequestInput([[InputSource::Query, ['a' => "' or 1=1", 'b' => '<script>alert(1)</script>']]]);
         $incomplete = new InspectionResult([], [IncompleteReason::MaxDepth]);
+        // a rule could not run, e.g. because of a PCRE limit
+        $failed = new InspectionResult([], [], ['SQL-001']);
 
         // Level 0 (Observe): never blocks anything
         $observe = SecurityProfile::observe()->buildMonitor();
         self::assertSame(Decision::Report, $observe->inspectRequest($sqliAndXss)->decision);
         self::assertFalse($observe->handle($incomplete)->isBlocked());
+        self::assertSame(Decision::Report, $observe->handle($failed)->decision);
 
         // Level 1 (Basic): ignores XSS heuristic, blocks SQLi? Single SQLi score=4 < 8 => Report; NUL byte blocks
         $basic = SecurityProfile::basic()->buildMonitor();
         self::assertSame(Decision::Allow, $basic->inspectRequest($xssOnly)->decision);
         self::assertSame(Decision::Block, $basic->inspectRequest(new RequestInput([[InputSource::Query, ['x' => "\0"]]]))->decision);
+        self::assertSame(Decision::Report, $basic->handle($failed)->decision);
 
-        // Level 2 (Standard): single XSS only reports (score 4 < 8), SQLi+XSS blocks (score 8), incomplete does not block
+        // Level 2 (Standard): single XSS only reports (score 4 < 8), SQLi+XSS blocks (score 8), incomplete does not block,
+        // but a failed rule does: big legitimate forms reach the limits, they do not break a rule
         $standard = SecurityProfile::standard()->buildMonitor();
         self::assertSame(Decision::Report, $standard->inspectRequest($xssOnly)->decision);
         self::assertSame(Decision::Block, $standard->inspectRequest($sqliAndXss)->decision);
         self::assertSame(Decision::Report, $standard->handle($incomplete)->decision);
+        self::assertSame(Decision::Block, $standard->handle($failed)->decision);
 
         // Level 3 (Strict): single High (XSS=4) blocks, incomplete blocks, Low (bidi=2) only reports
         $strict = SecurityProfile::strict()->buildMonitor();
         self::assertSame(Decision::Block, $strict->inspectRequest($xssOnly)->decision);
         self::assertSame(Decision::Block, $strict->handle($incomplete)->decision);
+        self::assertSame(Decision::Block, $strict->handle($failed)->decision);
+        $strictForBigForms = SecurityProfile::strict()->withBlockIncomplete(false)->buildMonitor();
+        self::assertSame(Decision::Report, $strictForBigForms->handle($incomplete)->decision);
+        self::assertSame(Decision::Block, $strictForBigForms->handle($failed)->decision);
+        self::assertSame(Decision::Block, SecurityProfile::basic()->withBlockIncomplete(true)->buildMonitor()->handle($failed)->decision);
         self::assertSame(Decision::Report, $strict->inspectRequest($bidiOnly)->decision);
 
         // Level 4 (Max): even Low severity (bidi=2) blocks
@@ -141,6 +152,9 @@ final class SecurityProfileAndHeadersTest extends TestCase
         $report = $shadowMonitor->inspectRequest(new RequestInput([[InputSource::Query, ['q' => 'canary-trigger']]]));
         self::assertSame(Decision::Report, $report->decision);
         self::assertSame(['APP-001'], $report->result->ruleIds());
+        // a report-only rule which fails does not block either, a rule under test must not take the application down
+        self::assertSame(Decision::Report, $shadowMonitor->handle(new InspectionResult([], [], ['APP-001']))->decision);
+        self::assertSame(Decision::Block, $shadowMonitor->handle(new InspectionResult([], [], ['APP-001', 'SQL-001']))->decision);
 
         // Also test report-only doesn't combine with another rule to cross threshold:
         $policy = Policy::enforce(threshold: 8, alwaysBlockRuleIds: ['INPUT-001'], reportOnlyRuleIds: ['APP-001', 'SQL-001']);
@@ -151,6 +165,14 @@ final class SecurityProfileAndHeadersTest extends TestCase
         ];
         // Only XSS-001 (weight 4) counts toward blocking (< 8) -> Decision::Report
         self::assertSame(Decision::Report, $policy->decide(new InspectionResult($findings)));
+
+        // Policy::enforce(): a failed rule is handled like an incomplete inspection, unless blockFailed is given
+        $failed = new InspectionResult([], [], ['XSS-001']);
+        self::assertSame(Decision::Block, Policy::enforce()->decide($failed));
+        self::assertSame(Decision::Report, Policy::enforce(blockIncomplete: false)->decide($failed));
+        self::assertSame(Decision::Block, Policy::enforce(blockIncomplete: false, blockFailed: true)->decide($failed));
+        self::assertSame(Decision::Report, Policy::enforce(blockFailed: false)->decide($failed));
+        self::assertSame(Decision::Block, Policy::enforce(blockFailed: false)->decide(new InspectionResult([], [IncompleteReason::MaxDepth], ['XSS-001'])));
 
         // When promoted (reportOnly: false), APP-001 Critical (5) + XSS (4) or higher threshold blocks!
         $enforcedMonitor = SecurityProfile::standard()

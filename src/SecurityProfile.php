@@ -287,6 +287,7 @@ final readonly class SecurityProfile
                 blockIncomplete: $this->blockIncompleteOverride ?? $this->level->blockIncomplete(),
                 alwaysBlockRuleIds: $this->alwaysBlockRuleIds ?? $this->level->alwaysBlockRuleIds(),
                 reportOnlyRuleIds: $this->reportOnlyRuleIds,
+                blockFailed: $this->level->blockFailed() || $this->blockIncompleteOverride === true,
             );
         }
 

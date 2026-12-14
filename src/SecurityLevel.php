@@ -35,14 +35,15 @@ enum SecurityLevel: int
     /**
      * Level 1: Minimal enforcement for legacy projects. Deterministic criticals + low-FP core rules only.
      *
-     * Leaves blockIncomplete=false (incomplete or failed inspections without a blocking finding only report).
+     * Leaves blockIncomplete=false and blockFailed=false (incomplete or failed inspections without a blocking finding only report).
      */
     case Basic = 1;
 
     /**
      * Level 2: Balanced out-of-the-box default for web apps (WordPress, Laravel, CMS, custom PHP).
      *
-     * Leaves blockIncomplete=false and threshold=8; use SecurityProfile::standard()->withBlockIncomplete(true) or Strict to block incomplete/failed inspections.
+     * Leaves blockIncomplete=false and threshold=8; use SecurityProfile::standard()->withBlockIncomplete(true) or Strict to block incomplete inspections.
+     * An inspection with a rule which could not run (e.g. PCRE limit) is blocked: legitimate input does not do that, padding does.
      */
     case Standard = 2;
 
@@ -145,6 +146,17 @@ enum SecurityLevel: int
     }
 
     /**
+     * A failed rule (e.g. PCRE limit) is not a big form, so unlike blockIncomplete() it is already on at Standard.
+     */
+    public function blockFailed(): bool
+    {
+        return match ($this) {
+            self::Observe, self::Basic => false,
+            self::Standard, self::Strict, self::Max => true,
+        };
+    }
+
+    /**
      * @return list<string>
      */
     public function alwaysBlockRuleIds(): array
@@ -171,6 +183,7 @@ enum SecurityLevel: int
             blockIncomplete: $this->blockIncomplete(),
             alwaysBlockRuleIds: $this->alwaysBlockRuleIds(),
             reportOnlyRuleIds: $reportOnlyRuleIds,
+            blockFailed: $this->blockFailed(),
         );
     }
 }
