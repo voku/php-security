@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace voku\PhpSecurity\Http;
 
 use Psr\Http\Message\ResponseInterface;
+use voku\PhpSecurity\Guard\GuardViolation;
 use voku\PhpSecurity\Guard\HeaderValueGuard;
 
 /**
@@ -21,7 +22,10 @@ final readonly class SecurityHeaders
         private array $headers,
     ) {
         foreach ($headers as $name => $value) {
-            HeaderValueGuard::assertSafe($name);
+            // a token (RFC 9110): after a space or a colon in the name, the rest would be sent as a part of the value
+            if (\preg_match('/^[A-Za-z0-9!#$%&\'*+.^_`|~-]+$/D', $name) !== 1) {
+                throw new GuardViolation('The header name is not valid.');
+            }
             HeaderValueGuard::assertSafe($value);
         }
     }

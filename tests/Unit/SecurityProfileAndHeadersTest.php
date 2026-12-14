@@ -264,6 +264,25 @@ final class SecurityProfileAndHeadersTest extends TestCase
         SecurityHeaders::defaults()->withHeader('X-Test', "bad\r\nInjected: 1");
     }
 
+    #[DataProvider('provideInvalidHeaderNames')]
+    public function testSecurityHeadersRejectsInvalidHeaderNames(string $name): void
+    {
+        $this->expectException(GuardViolation::class);
+        SecurityHeaders::defaults()->withHeader($name, '1');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideInvalidHeaderNames(): iterable
+    {
+        yield 'second header' => ['X-Test: 1' . "\r\n" . 'Injected'];
+        yield 'colon' => ['X-Test: a'];
+        yield 'space' => ['X-Test '];
+        yield 'empty' => [''];
+        yield 'non-ASCII' => ['X-Tést'];
+    }
+
     public function testSecurityMiddlewareAppliesSecurityHeaders(): void
     {
         $monitor = SecurityProfile::standard()->buildMonitor();
