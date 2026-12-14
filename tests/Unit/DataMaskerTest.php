@@ -730,6 +730,8 @@ final class DataMaskerTest extends TestCase
         foreach ($units as $unit) {
             $masker->mask(\str_repeat($unit, \intdiv(131_072, \strlen($unit))) . 'x');
         }
+        // the value of a print_r() line searched the rest of the line for the next key at every " ["
+        $masker->mask('[password] => ' . \str_repeat('"password": [', 40_000));
         self::assertLessThan(4.0, (\hrtime(true) - $start) / 1e9);
     }
 }

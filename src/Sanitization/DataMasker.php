@@ -243,10 +243,11 @@ final readonly class DataMasker
                 '#<(?<start_tag>(?<inner_tag>(?:[A-Za-z0-9_.-]++:)?' . $keyPattern . ')(?:\s[^>]{0,256})?)(?<!/)>((?:[^<]++|<!\[CDATA\[(?:[\s\S]*?\]\]>|[\s\S]*+))++)(</(?<end_tag>\2>)?)?#uis',
                 // print_r/var_dump dumps: nested Array/Object blocks; in indented (real) dumps the value plus continuation lines up to the next key or closing ) / },
                 // otherwise (flattened or ad-hoc text) the value up to the next "[key] =>", " )" or end of line
+                // (a next key of at most 512 bytes, so that not every " [" searches the rest of the line for its "]")
                 '#(?<start_php_array>(?<pr_indent>^[ \t]++)?\[[^\[\]\r\n]{0,128}?(?<![A-Za-z])' . $keyPattern . '(?![A-Za-z])[^\]\r\n]{0,128}?\][ \t]*+=>[ \t]*+)'
                     . '(?:' . \sprintf($varDumpBlock, 'vd_nested') . '|(?:Array|[^\r\n()]{1,128}? Object)\s*+(?:(?<php_nested>\((?:[^()]++|(?&php_nested))*+\))|\([\s\S]*+)'
                     . '|(?(pr_indent)[^\r\n]*+(?:\r?\n(?![ \t]*+(?:\[[^\]\r\n]*+\][ \t]*+=>|[)}]))[^\r\n]*+)*+'
-                    . '|[^\r\n]*?(?=[ \t]++\[[^\]\r\n]*+\][ \t]*+=>|[ \t]++\)|[\r\n]|$)))#uism',
+                    . '|[^\r\n]*?(?=[ \t]++\[[^\]\r\n]{0,512}+\][ \t]*+=>|[ \t]++\)|[\r\n]|$)))#uism',
                 // var_export output, PHP array source and Xdebug var_dump ('password' => 'secret', "token" => array (...))
                 '#(?<php_export_key>(?:\'' . $keyPattern . '\'|"' . $keyPattern . '"|(?:public|protected|private)[ \t]++(?:readonly[ \t]++)?\$' . $keyPattern . ')\s*+=>\s*+)(?:'
                     . \sprintf($varDumpBlock, 'xd_nested') . '|' . $sq . '|' . $dq
