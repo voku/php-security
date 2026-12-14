@@ -247,4 +247,22 @@ final class CorrelationTest extends TestCase
         $time = 1015; // 15 seconds later -> expired
         self::assertSame(0, $storage->getScore('test-key', 10));
     }
+
+    public function testInMemoryStorageKeepsALimitedNumberOfIdentities(): void
+    {
+        $storage = new InMemoryStorage(static fn (): int => 1000);
+
+        $storage->record('first', 5, 60);
+        $storage->record('second', 5, 60);
+        self::assertSame(7, $storage->record('first', 2, 60));
+
+        // a long-running worker which sees a new identity with every request
+        for ($i = 0; $i < 9_999; ++$i) {
+            $storage->record('2001:db8::' . \dechex($i), 1, 60);
+        }
+
+        self::assertSame(0, $storage->getScore('second', 60), 'the identity which was not recorded for the longest time is dropped');
+        self::assertSame(7, $storage->getScore('first', 60));
+        self::assertSame(1, $storage->getScore('2001:db8::0', 60));
+    }
 }
