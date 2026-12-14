@@ -18,12 +18,14 @@ use voku\PhpSecurity\Correlation\AnomalyTracker;
 use voku\PhpSecurity\Correlation\CorrelatingPolicy;
 use voku\PhpSecurity\Correlation\InMemoryStorage;
 use voku\PhpSecurity\Detection\Confidence;
+use voku\PhpSecurity\Detection\Exclusion;
 use voku\PhpSecurity\Detection\FrameworkExclusions;
 use voku\PhpSecurity\Detection\IncompleteReason;
 use voku\PhpSecurity\Detection\InputLocation;
 use voku\PhpSecurity\Detection\InputSource;
 use voku\PhpSecurity\Detection\InspectionLimits;
 use voku\PhpSecurity\Detection\InspectionResult;
+use voku\PhpSecurity\Detection\IntrusionDetector;
 use voku\PhpSecurity\Detection\Rule;
 use voku\PhpSecurity\Detection\Severity;
 use voku\PhpSecurity\Guard\GuardViolation;
@@ -32,7 +34,9 @@ use voku\PhpSecurity\Http\SecurityMiddleware;
 use voku\PhpSecurity\IntrusionDetectionSystem;
 use voku\PhpSecurity\Policy\Decision;
 use voku\PhpSecurity\Policy\Policy;
+use voku\PhpSecurity\Report\CallbackReporter;
 use voku\PhpSecurity\Report\PsrLogReporter;
+use voku\PhpSecurity\Report\SecurityReport;
 use voku\PhpSecurity\Request\RequestInput;
 use voku\PhpSecurity\SecurityLevel;
 use voku\PhpSecurity\SecurityProfile;
@@ -124,6 +128,132 @@ final class SecurityProfileAndHeadersTest extends TestCase
         // Level 4 (Max): even Low severity (bidi=2) blocks
         $max = SecurityProfile::max()->buildMonitor();
         self::assertSame(Decision::Block, $max->inspectRequest($bidiOnly)->decision);
+    }
+
+    public function testPreviewOfAStricterLevel(): void
+    {
+        /** @var \ArrayObject<int, SecurityReport> $reports */
+        $reports = new \ArrayObject();
+        $monitor = SecurityProfile::standard()
+            ->withReporters([new CallbackReporter(static function (SecurityReport $report) use ($reports): void {
+                $reports->append($report);
+            })])
+            ->withPreview(SecurityLevel::Strict)
+            ->buildMonitor();
+        $query = static fn (string $value): RequestInput => new RequestInput([[InputSource::Query, ['q' => $value]]]);
+
+        // found by both levels: Standard only reports a single high finding, Strict would block it
+        $report = $monitor->inspectRequest($query('<script>alert(1)</script>'));
+        self::assertSame([Decision::Report, Decision::Block], [$report->decision, $report->previewDecision]);
+        self::assertSame('block', $report->toArray()['preview_decision']);
+
+        // a rule which only Strict has: nothing for Standard, but it is reported with the decision of Strict
+        $report = $monitor->inspectRequest($query('{{7*7}}'));
+        self::assertSame([Decision::Allow, Decision::Block], [$report->decision, $report->previewDecision]);
+        self::assertSame(['SSTI-001'], $report->result->ruleIds());
+        self::assertFalse($report->isBlocked());
+        $report = $monitor->inspectRequest($query("abc\u{202E}def"));
+        self::assertSame([Decision::Allow, Decision::Report], [$report->decision, $report->previewDecision]);
+
+        // a header which only Strict inspects
+        $report = $monitor->inspectRequest(new RequestInput([[InputSource::Header, ['X-Custom' => "' or 1=1 -- ", 'Referer' => 'https://example.com/']]]));
+        self::assertSame([Decision::Allow, Decision::Block], [$report->decision, $report->previewDecision]);
+        self::assertSame('header.X-Custom', $report->result->findings[0]->location->toLogString());
+        self::assertCount(4, $reports);
+
+        // blocked by Standard itself, and clean for both: no report
+        $report = $monitor->inspectRequest(new RequestInput([[InputSource::Query, ['a' => "' or 1=1", 'b' => '<script>alert(1)</script>']]]));
+        self::assertSame([Decision::Block, Decision::Block], [$report->decision, $report->previewDecision]);
+        $report = $monitor->inspectRequest($query('hello'));
+        self::assertSame([Decision::Allow, Decision::Allow], [$report->decision, $report->previewDecision]);
+        self::assertCount(5, $reports);
+
+        // results of other detectors have no preview, and without withPreview() there is none
+        self::assertNull($monitor->handle(new InspectionResult([], [IncompleteReason::MaxDepth]))->previewDecision);
+        $report = SecurityProfile::standard()->buildMonitor()->inspectRequest($query('{{7*7}}'));
+        self::assertSame([Decision::Allow, null, null], [$report->decision, $report->previewDecision, $report->toArray()['preview_decision']]);
+
+        // Observe still never blocks
+        $observe = SecurityProfile::observe()->withPreview('max')->buildMonitor();
+        $report = $observe->inspectRequest($query("abc\u{202E}def"));
+        self::assertSame([Decision::Allow, Decision::Block], [$report->decision, $report->previewDecision]);
+        $report = $observe->inspectRequest($query('<script>alert(1)</script>'));
+        self::assertSame([Decision::Report, Decision::Block], [$report->decision, $report->previewDecision]);
+
+        // only the findings of the enforced level count for the correlation
+        $tracker = new AnomalyTracker(new InMemoryStorage(), threshold: 100);
+        $correlating = SecurityProfile::standard()->withCorrelation($tracker, 'client-1')->withPreview(SecurityLevel::Max)->buildMonitor();
+        $correlating->inspectRequest($query('{{7*7}}'));
+        self::assertSame(0, $tracker->getScore('client-1'));
+        $correlating->inspectRequest($query('<script>alert(1)</script> {{7*7}}'));
+        self::assertSame(4, $tracker->getScore('client-1'));
+    }
+
+    public function testPreviewDoesNotChangeTheDecisionOfTheLevel(): void
+    {
+        $inputs = [
+            new RequestInput([[InputSource::Query, ['q' => 'hello']]]),
+            new RequestInput([[InputSource::Query, ['q' => '<script>alert(1)</script>']]]),
+            new RequestInput([[InputSource::Query, ['q' => '{{7*7}}', 'r' => "abc\u{202E}def"]]]),
+            new RequestInput([[InputSource::Body, ['a' => "' or 1=1", 'b' => '../../etc/passwd']]]),
+            new RequestInput([[InputSource::Cookie, ['c' => "a\0b"]]]),
+            new RequestInput([[InputSource::Query, ['host' => 'example.com; cat /etc/passwd']]]),
+            new RequestInput([[InputSource::Header, ['X-Forwarded-Host' => '<script>alert(1)</script>', 'User-Agent' => "\x01"]]]),
+            new RequestInput([[InputSource::Body, ['a' => ['b' => 'x']]]], hasUnparsedBody: true),
+            new RequestInput([[InputSource::Body, ['password' => "' or 1=1 -- ", 'url' => 'http://169.254.169.254/latest/meta-data/']]]),
+        ];
+
+        foreach (SecurityLevel::cases() as $level) {
+            foreach (SecurityLevel::cases() as $previewLevel) {
+                if ($previewLevel->value <= $level->value) {
+                    continue;
+                }
+
+                $alone = SecurityProfile::level($level)->buildMonitor();
+                $previewAlone = SecurityProfile::level($previewLevel)->buildMonitor();
+                $withPreview = SecurityProfile::level($level)->withPreview($previewLevel)->buildMonitor();
+                foreach ($inputs as $i => $input) {
+                    $report = $withPreview->inspectRequest($input);
+                    $message = $level->name . ' with a preview of ' . $previewLevel->name . ', input ' . $i;
+                    $expected = $alone->inspectRequest($input);
+                    $expectedPreview = $previewAlone->inspectRequest($input);
+                    self::assertSame($expected->decision, $report->decision, $message);
+                    self::assertSame($expectedPreview->isBlocked(), $report->previewDecision === Decision::Block, $message);
+                    // one inspection finds what the two levels find (Observe has rules which Basic does not have)
+                    $ruleIds = \array_unique([...$expected->result->ruleIds(), ...$expectedPreview->result->ruleIds()]);
+                    self::assertEqualsCanonicalizing($ruleIds, $report->result->ruleIds(), $message);
+                }
+            }
+        }
+    }
+
+    public function testPreviewLevelMustBeStricter(): void
+    {
+        $report = SecurityProfile::basic()->withPreview(2)->buildMonitor()->inspectRequest(new RequestInput([]));
+        self::assertSame(Decision::Allow, $report->previewDecision);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The preview level must be stricter');
+        SecurityProfile::strict()->withPreview(SecurityLevel::Strict);
+    }
+
+    public function testPartOfAResultWhichADetectorWouldHaveFound(): void
+    {
+        $strict = IntrusionDetector::forLevel(SecurityLevel::Strict)->inspectRequest(new RequestInput([
+            [InputSource::Query, ['q' => '{{7*7}} <script>alert(1)</script>']],
+            [InputSource::Body, ['password' => "' or 1=1 -- ", 'comment' => "' or 1=1 -- "]],
+            [InputSource::Header, ['X-Custom' => '../../etc/passwd', 'User-Agent' => '../../etc/passwd']],
+        ]));
+        $failed = new InspectionResult($strict->findings, [IncompleteReason::MaxValues], ['SSTI-001', 'SQL-001']);
+        $standard = IntrusionDetector::forLevel(SecurityLevel::Standard, [Exclusion::field('q', ['XSS-001'])]);
+
+        $part = $standard->partOf($failed);
+        self::assertSame(
+            ['SQL-001 body.comment', 'PATH-001 header.User-Agent'],
+            \array_map(static fn ($finding): string => $finding->ruleId . ' ' . $finding->location->toLogString(), $part->findings),
+        );
+        self::assertSame([IncompleteReason::MaxValues], $part->incompleteReasons);
+        self::assertSame(['SQL-001'], $part->failedRuleIds);
     }
 
     public function testSafeExtensionWithReportOnlyRules(): void

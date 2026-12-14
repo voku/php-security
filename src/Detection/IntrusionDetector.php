@@ -127,6 +127,29 @@ final readonly class IntrusionDetector
         return $this->inspectRequest(new RequestInput([[$source, \is_array($input) ? $input : [$input]]]));
     }
 
+    /**
+     * The part of a result which this detector would have found itself. The result has to come from a detector with the
+     * same limits which finds at least as much: all rules of this one, and not more exclusions.
+     */
+    public function partOf(InspectionResult $result): InspectionResult
+    {
+        $ruleIds = \array_map(static fn (Rule $rule): string => $rule->id(), $this->rules);
+        $findings = [];
+        foreach ($result->findings as $finding) {
+            if (!\in_array($finding->ruleId, $ruleIds, true)) {
+                continue;
+            }
+            foreach ($this->exclusions as $exclusion) {
+                if ($exclusion->applies($finding->ruleId, $finding->location)) {
+                    continue 2;
+                }
+            }
+            $findings[] = $finding;
+        }
+
+        return new InspectionResult($findings, $result->incompleteReasons, \array_values(\array_intersect($result->failedRuleIds, $ruleIds)));
+    }
+
     public function inspectRequest(RequestInput $input): InspectionResult
     {
         $inspection = new Inspection($this->rules, $this->exclusions, $this->limits);

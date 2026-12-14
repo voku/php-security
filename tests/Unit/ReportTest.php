@@ -54,6 +54,7 @@ final class ReportTest extends TestCase
             'event' => 'security.inspection',
             'time' => '2026-07-01T10:00:00.500Z',
             'decision' => 'block',
+            'preview_decision' => null,
             'inspection_status' => 'failed',
             'score' => 9,
             'rule_ids' => ['INPUT-001', 'SQL-001'],

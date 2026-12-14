@@ -24,14 +24,20 @@ final readonly class SecurityMonitor
     private \Closure $onReporterFailure;
 
     /**
-     * @param list<Reporter>                              $reporters         called for "report" and "block"
+     * @param list<Reporter>                              $reporters         called for "report" and "block", also of a preview
      * @param (\Closure(\Throwable, Reporter): void)|null $onReporterFailure null = PHP error log
+     * @param self|null                                   $preview           a stricter setup to try, see SecurityProfile::withPreview():
+     *                                                                       its detector inspects the requests (so it needs all rules of
+     *                                                                       $detector, not more exclusions and the same limits), $policy
+     *                                                                       decides on the part which $detector would have found, and the
+     *                                                                       decision of its policy is only added to the report
      */
     public function __construct(
         private IntrusionDetector $detector,
         private DecisionPolicy $policy,
         private array $reporters = [],
         ?\Closure $onReporterFailure = null,
+        private ?self $preview = null,
     ) {
         $this->onReporterFailure = $onReporterFailure ?? self::logFailure(...);
     }
@@ -48,21 +54,36 @@ final readonly class SecurityMonitor
 
     public function inspectRequest(RequestInput $input, ReportContext $context = new ReportContext()): SecurityReport
     {
-        return $this->handle($this->detector->inspectRequest($input), $context);
+        if ($this->preview === null) {
+            return $this->handle($this->detector->inspectRequest($input), $context);
+        }
+
+        $result = $this->preview->detector->inspectRequest($input);
+
+        return $this->report($result, $this->detector->partOf($result), $this->preview->policy->decide($result), $context);
     }
 
     /**
      * For results of your own detectors or input which is not part of a request (queue messages, imports, ...).
+     * There is no preview for them.
      */
     public function handle(InspectionResult $result, ReportContext $context = new ReportContext()): SecurityReport
     {
+        return $this->report($result, $result, null, $context);
+    }
+
+    /**
+     * @param InspectionResult $enforced the part of the result which the policy decides on
+     */
+    private function report(InspectionResult $result, InspectionResult $enforced, ?Decision $previewDecision, ReportContext $context): SecurityReport
+    {
         $decision = $this->policy instanceof ContextAwareDecisionPolicy
-            ? $this->policy->decideWithContext($result, $context)
-            : $this->policy->decide($result);
+            ? $this->policy->decideWithContext($enforced, $context)
+            : $this->policy->decide($enforced);
 
-        $report = SecurityReport::create($result, $decision, $context);
+        $report = SecurityReport::create($result, $decision, $context, previewDecision: $previewDecision);
 
-        if ($report->decision !== Decision::Allow) {
+        if ($decision !== Decision::Allow || ($previewDecision ?? Decision::Allow) !== Decision::Allow) {
             foreach ($this->reporters as $reporter) {
                 try {
                     $reporter->report($report);
