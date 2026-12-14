@@ -153,6 +153,30 @@ final class CorrelationTest extends TestCase
         self::assertSame(0, $storage->getScore($key, 60));
     }
 
+    public function testFileStorageRemovesTheFilesOfExpiredIdentities(): void
+    {
+        $storage = new FileStorage($this->tempDir);
+        $path = fn (string $key): string => $this->tempDir . '/corr_' . \hash('sha256', $key) . '.json';
+
+        $storage->record('active', 5, 60);
+        $storage->record('expired', 5, 60);
+        \touch($path('expired'), \time() - 61);
+        \file_put_contents($this->tempDir . '/other.json', '[]');
+        \touch($this->tempDir . '/other.json', \time() - 61);
+
+        self::assertSame(1, $storage->purge(60));
+        self::assertFileDoesNotExist($path('expired'));
+        self::assertFileExists($this->tempDir . '/other.json', 'only the files of the storage are removed');
+        self::assertSame(5, $storage->getScore('active', 60));
+
+        // without a call of purge(): a new identity with every event must not leave a file behind forever
+        for ($i = 0; $i < 2000; ++$i) {
+            $storage->record('2001:db8::' . \dechex($i), 1, 60);
+            \touch($path('2001:db8::' . \dechex($i)), \time() - 61);
+        }
+        self::assertLessThan(1500, \count((array) \glob($this->tempDir . '/corr_*.json')));
+    }
+
     public function testCorrelatingPolicyWithSlidingWindow(): void
     {
         $tracker = new AnomalyTracker(threshold: 15);
