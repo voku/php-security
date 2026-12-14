@@ -66,6 +66,8 @@ final readonly class FileStorage implements CorrelationStorageInterface
             }
 
             $this->writeEvents($handle, $events);
+            // purge() compares with the clock of the storage, which can be a custom one
+            @\touch($path, $now);
 
             $total = 0;
             foreach ($events as $entry) {

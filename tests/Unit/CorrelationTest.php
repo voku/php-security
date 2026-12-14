@@ -175,6 +175,18 @@ final class CorrelationTest extends TestCase
             \touch($path('2001:db8::' . \dechex($i)), \time() - 61);
         }
         self::assertLessThan(1500, \count((array) \glob($this->tempDir . '/corr_*.json')));
+
+        // the age of a file is measured with the clock of the storage
+        $time = 5000;
+        $storage = new FileStorage($this->tempDir, static function () use (&$time): int {
+            return $time;
+        });
+        $storage->record('custom clock', 5, 60);
+        $time = 5059;
+        self::assertSame(0, $storage->purge(60));
+        self::assertSame(5, $storage->getScore('custom clock', 60));
+        $time = 5060;
+        self::assertSame(1, $storage->purge(60));
     }
 
     public function testCorrelatingPolicyWithSlidingWindow(): void
