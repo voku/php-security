@@ -153,6 +153,42 @@ final class CorrelationTest extends TestCase
         self::assertSame(0, $storage->getScore($key, 60));
     }
 
+    public function testFileStorageRemovesTheFilesOfExpiredIdentities(): void
+    {
+        $storage = new FileStorage($this->tempDir);
+        $path = fn (string $key): string => $this->tempDir . '/corr_' . \hash('sha256', $key) . '.json';
+
+        $storage->record('active', 5, 60);
+        $storage->record('expired', 5, 60);
+        \touch($path('expired'), \time() - 61);
+        \file_put_contents($this->tempDir . '/other.json', '[]');
+        \touch($this->tempDir . '/other.json', \time() - 61);
+
+        self::assertSame(1, $storage->purge(60));
+        self::assertFileDoesNotExist($path('expired'));
+        self::assertFileExists($this->tempDir . '/other.json', 'only the files of the storage are removed');
+        self::assertSame(5, $storage->getScore('active', 60));
+
+        // without a call of purge(): a new identity with every event must not leave a file behind forever
+        for ($i = 0; $i < 2000; ++$i) {
+            $storage->record('2001:db8::' . \dechex($i), 1, 60);
+            \touch($path('2001:db8::' . \dechex($i)), \time() - 61);
+        }
+        self::assertLessThan(1500, \count((array) \glob($this->tempDir . '/corr_*.json')));
+
+        // the age of a file is measured with the clock of the storage
+        $time = 5000;
+        $storage = new FileStorage($this->tempDir, static function () use (&$time): int {
+            return $time;
+        });
+        $storage->record('custom clock', 5, 60);
+        $time = 5059;
+        self::assertSame(0, $storage->purge(60));
+        self::assertSame(5, $storage->getScore('custom clock', 60));
+        $time = 5060;
+        self::assertSame(1, $storage->purge(60));
+    }
+
     public function testCorrelatingPolicyWithSlidingWindow(): void
     {
         $tracker = new AnomalyTracker(threshold: 15);
@@ -246,5 +282,23 @@ final class CorrelationTest extends TestCase
 
         $time = 1015; // 15 seconds later -> expired
         self::assertSame(0, $storage->getScore('test-key', 10));
+    }
+
+    public function testInMemoryStorageKeepsALimitedNumberOfIdentities(): void
+    {
+        $storage = new InMemoryStorage(static fn (): int => 1000);
+
+        $storage->record('first', 5, 60);
+        $storage->record('second', 5, 60);
+        self::assertSame(7, $storage->record('first', 2, 60));
+
+        // a long-running worker which sees a new identity with every request
+        for ($i = 0; $i < 9_999; ++$i) {
+            $storage->record('2001:db8::' . \dechex($i), 1, 60);
+        }
+
+        self::assertSame(0, $storage->getScore('second', 60), 'the identity which was not recorded for the longest time is dropped');
+        self::assertSame(7, $storage->getScore('first', 60));
+        self::assertSame(1, $storage->getScore('2001:db8::0', 60));
     }
 }

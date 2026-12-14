@@ -387,6 +387,11 @@ final class DataMaskerTest extends TestCase
             "Array\n(\n    [password] => XXX\n    [p2] => 1\n    [pass_x] => XXX\n    [ok] => v\n)\n",
             $masker->mask(\print_r(['password' => 'hun)ter2', 'p2' => 1, 'pass_x' => 'hu[nter2', 'ok' => 'v'], true)),
         );
+        // a key with "[" keeps the continuation lines of its value
+        self::assertSame(
+            "Array\n(\n    [a[password] => XXX\n    [ok] => v\n)\n",
+            $masker->mask(\print_r(['a[password' => "first\nSECOND_SECRET", 'ok' => 'v'], true)),
+        );
         self::assertSame(
             "Array\n(\n    [private_key] => XXX\n    [ok] => v\n)\n",
             $masker->mask(\print_r(['private_key' => "-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----", 'ok' => 'v'], true)),
@@ -681,4 +686,61 @@ final class DataMaskerTest extends TestCase
         );
     }
 
+    public function testBlocksWithoutEndAreMaskedToTheEndOfTheInput(): void
+    {
+        $masker = new DataMasker();
+
+        // e.g. truncated log lines: the value cannot be told apart from what follows it
+        self::assertSame('<password>XXX', $masker->mask('<password>abc<![CDATA[secret'));
+        self::assertSame('{"password": "XXX"', $masker->mask('{"password": {"old": "secret1", "new": "sec'));
+        self::assertSame('{"body":"{\\"password\\":\\"XXX\\"', $masker->mask('{"body":"{\\"password\\":[\\"secret1\\",\\"sec'));
+        self::assertSame('[password] => XXX', $masker->mask("[password] => Array\n(\n    [0] => secret1\n    [1] => sec"));
+        self::assertSame('[password] => XXX', $masker->mask("[password] => array(2) {\n  [0]=>\n  string(7) \"secret1\""));
+        self::assertSame("'password' => 'XXX'", $masker->mask("'password' => array (\n  0 => 'secret1',\n  1 => 'sec"));
+        self::assertSame("'password' => 'XXX'", $masker->mask("'password' => string(6) \"secr"));
+
+        // complete blocks keep what follows them
+        self::assertSame('<password>XXX</password> ok', $masker->mask('<password>abc<![CDATA[secret]]></password> ok'));
+        self::assertSame('{"password": "XXX", "user": "bob"}', $masker->mask('{"password": {"old": "secret1"}, "user": "bob"}'));
+        self::assertSame(
+            'curl -u alice:XXX https://a curl -u bob:XXX https://b',
+            $masker->mask('curl -u alice:secret1 https://a curl -u bob:secret2 https://b'),
+        );
+        self::assertSame('mysql -u root mysql -pXXX', $masker->mask('mysql -u root mysql -pS3cret'));
+
+        // a long command line is still masked (and not replaced as a whole, because of a PCRE limit)
+        $data = \str_repeat('a', 100_000);
+        self::assertSame(
+            'curl -d ' . $data . ' -u bob:XXX https://a; curl -u XXX: -d ' . $data,
+            $masker->mask('curl -d ' . $data . ' -u bob:secret1 https://a; curl -u sk_live_S3cret: -d ' . $data),
+        );
+        $options = \str_repeat(' --compress', 10_000);
+        self::assertSame('mysqldump' . $options . ' -pXXX db', $masker->mask('mysqldump' . $options . ' -pS3cret db'));
+    }
+
+    public function testManyBlocksWithoutEndNeedLinearTime(): void
+    {
+        $masker = DataMasker::createStrict();
+        $units = [
+            '<password>a<![CDATA[',
+            '"password": [',
+            '\\"password\\": [',
+            '[password] => Array (',
+            "'password' => array(1) {",
+            "'password' => string(1) \"",
+            'mysql -u"password":',
+            'mysql curl -u ',
+            'mysql -p ',
+            'mysql -a mysql ',
+        ];
+
+        // every start searched the rest of the input again: about 2 seconds per unit, now a few milliseconds
+        $start = \hrtime(true);
+        foreach ($units as $unit) {
+            $masker->mask(\str_repeat($unit, \intdiv(131_072, \strlen($unit))) . 'x');
+        }
+        // the value of a print_r() line searched the rest of the line for the next key at every " ["
+        $masker->mask('[password] => ' . \str_repeat('"password": [', 40_000));
+        self::assertLessThan(4.0, (\hrtime(true) - $start) / 1e9);
+    }
 }

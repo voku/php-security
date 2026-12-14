@@ -234,33 +234,39 @@ final readonly class DataMasker
             // Start of a line, also inside JSON strings where newlines are escaped as \n / \r.
             $lineStart = '(?:^|(?<=\\\\[nr]))';
             // var_dump nested blocks: array(2) {...}, object(Foo)#1 (2) {...}, class Foo#1 (2) {...}
-            $varDumpBlock = '\s*+(?:array\(\d++\)|object\([^)\r\n]*+\)\#\d++[ \t]*+\(\d++\)|class[ \t]++[^\r\n{]{1,256}?)\s*+(?<%1$s>\{(?:[^{}"]++|"(?:[^"\r\n]++|"(?![ \t]*+(?:\r?\n|$)))*+"(?=[ \t]*+(?:\r?\n|$))|"|(?&%1$s))*+\})';
+            // (like every nested block below: without its end, e.g. in a truncated dump, it is masked to the end of
+            // the input, otherwise every sensitive key in it would search the rest of the input again)
+            $varDumpBlock = '\s*+(?:array\(\d++\)|object\([^)\r\n]*+\)\#\d++[ \t]*+\(\d++\)|class[ \t]++[^\r\n{]{1,256}?)\s*+(?:(?<%1$s>\{(?:[^{}"]++|"(?:[^"\r\n]++|"(?![ \t]*+(?:\r?\n|$)))*+"(?=[ \t]*+(?:\r?\n|$))|"|(?&%1$s))*+\})|\{[\s\S]*+)';
             $patterns = [
                 // XML tags (optionally namespaced, e.g. wsse:Password) incl. CDATA, well-formed or malformed; self-closing tags are skipped
-                '#<(?<start_tag>(?<inner_tag>(?:[A-Za-z0-9_.-]++:)?' . $keyPattern . ')(?:\s[^>]{0,256})?)(?<!/)>((?:[^<]++|<!\[CDATA\[[\s\S]*?\]\]>)++)(</(?<end_tag>\2>)?)?#uis',
+                // (a CDATA section without end is masked to the end of the input, so that it is only searched once)
+                '#<(?<start_tag>(?<inner_tag>(?:[A-Za-z0-9_.-]++:)?' . $keyPattern . ')(?:\s[^>]{0,256})?)(?<!/)>((?:[^<]++|<!\[CDATA\[(?:[\s\S]*?\]\]>|[\s\S]*+))++)(</(?<end_tag>\2>)?)?#uis',
                 // print_r/var_dump dumps: nested Array/Object blocks; in indented (real) dumps the value plus continuation lines up to the next key or closing ) / },
                 // otherwise (flattened or ad-hoc text) the value up to the next "[key] =>", " )" or end of line
-                '#(?<start_php_array>(?<pr_indent>^[ \t]++)?\[[^\]\r\n]{0,128}?(?<![A-Za-z])' . $keyPattern . '(?![A-Za-z])[^\]\r\n]{0,128}?\][ \t]*+=>[ \t]*+)'
-                    . '(?:' . \sprintf($varDumpBlock, 'vd_nested') . '|(?:Array|[^\r\n()]{1,128}? Object)\s*+(?<php_nested>\((?:[^()]++|(?&php_nested))*+\))'
+                // (a next key of at most 512 bytes, so that not every " [" searches the rest of the line for its "]";
+                // only the key of an indented line may contain "[", so that not every "[" of a line searches the key)
+                '#(?<start_php_array>(?:(?<pr_indent>^[ \t]++)\[[^\]\r\n]{0,128}?|\[[^\[\]\r\n]{0,128}?)(?<![A-Za-z])' . $keyPattern . '(?![A-Za-z])[^\]\r\n]{0,128}?\][ \t]*+=>[ \t]*+)'
+                    . '(?:' . \sprintf($varDumpBlock, 'vd_nested') . '|(?:Array|[^\r\n()]{1,128}? Object)\s*+(?:(?<php_nested>\((?:[^()]++|(?&php_nested))*+\))|\([\s\S]*+)'
                     . '|(?(pr_indent)[^\r\n]*+(?:\r?\n(?![ \t]*+(?:\[[^\]\r\n]*+\][ \t]*+=>|[)}]))[^\r\n]*+)*+'
-                    . '|[^\r\n]*?(?=[ \t]++\[[^\]\r\n]*+\][ \t]*+=>|[ \t]++\)|[\r\n]|$)))#uism',
+                    . '|[^\r\n]*?(?=[ \t]++\[[^\]\r\n]{0,512}+\][ \t]*+=>|[ \t]++\)|[\r\n]|$)))#uism',
                 // var_export output, PHP array source and Xdebug var_dump ('password' => 'secret', "token" => array (...))
                 '#(?<php_export_key>(?:\'' . $keyPattern . '\'|"' . $keyPattern . '"|(?:public|protected|private)[ \t]++(?:readonly[ \t]++)?\$' . $keyPattern . ')\s*+=>\s*+)(?:'
                     . \sprintf($varDumpBlock, 'xd_nested') . '|' . $sq . '|' . $dq
                     . '|(?:array\s*+|\\\\?[A-Za-z_\\\\][A-Za-z0-9_\\\\]*+::__set_state\s*+\(\s*+(?:array\s*+)?)?'
-                    . '(?<php_export_nested>[(\[](?:[^()\[\]\'"]++|' . $sq . '|' . $dq . '|(?&php_export_nested))*+[)\]])\)?'
+                    . '(?:(?<php_export_nested>[(\[](?:[^()\[\]\'"]++|' . $sq . '|' . $dq . '|(?&php_export_nested))*+[)\]])\)?|[(\[][\s\S]*+)'
                     // Xdebug-style var_dump values: string(6) "secret" (unescaped, may span lines), int(1), bool(true)
-                    . '|string\(\d++\)\s*+"(?:[^"]++|"(?![ \t]*+(?:\r?\n|$)))*+"|(?:int|float|bool)\([^)\r\n]*+\)|' . $value . ')#uis',
+                    . '|string\(\d++\)\s*+"(?:(?:[^"]++|"(?![ \t]*+(?:\r?\n|$)))*+"|[\s\S]*+)|(?:int|float|bool)\([^)\r\n]*+\)|' . $value . ')#uis',
                 // serialize() output (s:8:"password";s:6:"secret";), including protected/private property names
                 '#(?<serialized_key>s:\d++:"(?:\x00[^\x00"]*+\x00)?' . $keyPattern . '";)(?:s:\d++:"[\s\S]*?";(?=[a-zA-Z]:|N;|\}|$)|i:-?\d++;|d:[^;"]++;|b:[01];|N;)#uis',
                 // ... and serialize() output embedded in a JSON string (s:8:\"password\";s:6:\"secret\";)
                 '#(?<serialized_key_escaped>s:\d++:\\\\"' . $keyPattern . '\\\\";)(?:s:\d++:\\\\"[\s\S]*?\\\\";(?=[a-zA-Z]:|N;|\}|"|$)|i:-?\d++;|d:[^;"]++;|b:[01];|N;)#uis',
-                // JSON: strings, numbers, booleans, null, and arrays/objects (possessive to avoid PCRE2 JIT stack overflow)
+                // JSON: strings, numbers, booleans, null, and arrays/objects (possessive to avoid PCRE2 JIT stack overflow);
+                // an array/object without end (e.g. a truncated log line) is masked to the end of the input
                 '#(?<json_key>"' . $keyPattern . '"\s*+:\s*+)(?:"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"'
-                    . '|(?<json_composite>[\[{](?:[^\[\]{}"]++|"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"|(?&json_composite))*+[\]}])|' . $value . ')#uis',
+                    . '|(?<json_composite>[\[{](?:[^\[\]{}"]++|"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"|(?&json_composite))*+[\]}])|[\[{][\s\S]*+|' . $value . ')#uis',
                 // JSON embedded as an escaped string inside JSON ({"body":"{\"password\":\"secret\"}"}), incl. arrays/objects
                 '#(?<escaped_json_key>\\\\"' . $keyPattern . '\\\\"\s*+:\s*+)(?:' . $escapedString
-                    . '|(?<escaped_json_composite>[\[{](?:[^\[\]{}\\\\]++|' . $escapedString . '|\\\\[^"]|(?&escaped_json_composite))*+[\]}])|' . $value . ')#uis',
+                    . '|(?<escaped_json_composite>[\[{](?:[^\[\]{}\\\\]++|' . $escapedString . '|\\\\[^"]|(?&escaped_json_composite))*+[\]}])|[\[{][\s\S]*+|' . $value . ')#uis',
                 // WordPress-style define('DB_PASSWORD', 'secret')
                 '#(?<php_define>define\s*+\(\s*+(?:\'' . $keyPattern . '\'|"' . $keyPattern . '")\s*+,\s*+)(?:' . $sq . '|' . $dq . ')#uis',
                 // INI/properties lines with spaces around "=" (password = correct horse): the value runs to the end of the line or the next &
@@ -318,13 +324,16 @@ final readonly class DataMasker
         $patterns[] = '#(?:(?<=://)|(?<=:\\\\/\\\\/))(?<url_userinfo>[^/\s:@\\\\]*+:)[^\s/]+(?=@[^\s@/"\'\\\\]*+(?:[/?\#\s"\'),\\\\]|$))#u';
         $replacements[] = '${1}' . $literalMask;
         // curl-style -u secret: (API key as user name, e.g. Stripe) / -u user:secret / --user='user:secret'
-        $patterns[] = '#(?<cli_user_only>(?:\bcurl\b|\G(?!^))[^\r\n|;&]*?[ \t](?:-u|--user)(?:\s++|=)["\']?)[^\s:"\']++(?=:(?:["\'\s]|$))#u';
+        // (a "curl" without a match skips its whole command: a later "curl" in it would search the same text again)
+        $patterns[] = '#(?<cli_user_only>(?:\bcurl\b|\G(?!^))[^\r\n|;&]*?[ \t](?:-u|--user)(?:\s++|=)["\']?)[^\s:"\']++(?=:(?:["\'\s]|$))|\bcurl\b[^\r\n|;&]*+(*SKIP)(*FAIL)#u';
         $replacements[] = '${1}' . $literalMask;
-        $patterns[] = '#(?<cli_user>(?:\bcurl\b|\G(?!^))[^\r\n|;&]*?[ \t](?:-u|--user)(?:\s++|=)(?<uq>["\'])?[^\s:"\']*+:)(?(uq)(?:\k<uq>\\\\\k<uq>\k<uq>|(?!\k<uq>)[\s\S])*+|\S++)#u';
+        $patterns[] = '#(?<cli_user>(?:\bcurl\b|\G(?!^))[^\r\n|;&]*?[ \t](?:-u|--user)(?:\s++|=)(?<uq>["\'])?[^\s:"\']*+:)(?(uq)(?:\k<uq>\\\\\k<uq>\k<uq>|(?!\k<uq>)[\s\S])*+|\S++)|\bcurl\b[^\r\n|;&]*+(*SKIP)(*FAIL)#u';
         $replacements[] = '${1}' . $literalMask;
 
-        // MySQL client password glued to -p (mysql -uroot -pS3cret)
-        $patterns[] = '#(?<![A-Za-z0-9_-])(?<mysql_p>(?:mysql|mysqldump|mysqladmin|mysqlimport|mysqlcheck)(?:[ \t]++-[^\s]*+(?:[ \t]++[^\s-][^\s]*+)?)*?[ \t]++-p)(?=[^\s-])\S++#u';
+        // MySQL client password glued to -p (mysql -uroot -pS3cret), behind other options
+        // (the options are walked once and without backtracking; a client without such a "-p" skips its options,
+        // a later client name in them would walk the same options again)
+        $patterns[] = '#(?<mysql_p>(?<![A-Za-z0-9_-])(?:mysql|mysqldump|mysqladmin|mysqlimport|mysqlcheck)(?=[ \t])(?:(?![ \t]++-p[^\s-])[ \t]++-[^\s]*+(?:[ \t]++[^\s-][^\s]*+)?)*+(?:[ \t]++-p(?=[^\s-])|(*SKIP)(*FAIL)))\S++#u';
         $replacements[] = '${1}' . $literalMask;
 
         if ($this->maskAutonomousValues) {

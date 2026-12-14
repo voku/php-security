@@ -7,11 +7,15 @@ namespace voku\PhpSecurity\Correlation;
 /**
  * File-based sliding-window storage with file locking and bounded growth.
  * Suitable for standard PHP-FPM and web environments without requiring Redis/Memcached.
+ *
+ * There is one file per identity, so use a directory of its own and one window length per directory:
+ * files which were not written for the length of the window are removed, see purge().
  */
 final readonly class FileStorage implements CorrelationStorageInterface
 {
     private const int MAX_EVENTS = 1000;
     private const int MAX_FILE_BYTES = 262_144;
+    private const int PURGE_EVERY_N_RECORDS = 100;
 
     /** @var (\Closure(): int)|null */
     private ?\Closure $timeProvider;
@@ -34,6 +38,11 @@ final readonly class FileStorage implements CorrelationStorageInterface
     #[\Override]
     public function record(string $key, int $score, int $ttlSeconds): int
     {
+        // the client chooses the identities (e.g. every address of an IPv6 network), so the files of expired ones have to go
+        if (\random_int(1, self::PURGE_EVERY_N_RECORDS) === 1) {
+            $this->purge($ttlSeconds);
+        }
+
         $path = $this->path($key);
         if (\is_link($path)) {
             return $score;
@@ -57,6 +66,8 @@ final readonly class FileStorage implements CorrelationStorageInterface
             }
 
             $this->writeEvents($handle, $events);
+            // purge() compares with the clock of the storage, which can be a custom one
+            @\touch($path, $now);
 
             $total = 0;
             foreach ($events as $entry) {
@@ -108,6 +119,36 @@ final readonly class FileStorage implements CorrelationStorageInterface
         if (\is_file($path) && !\is_link($path)) {
             @\unlink($path);
         }
+    }
+
+    /**
+     * Removes the files of all identities without an event in the window, record() does this for about every 100th event.
+     *
+     * @return int number of removed files
+     */
+    public function purge(int $ttlSeconds): int
+    {
+        $directory = @\opendir($this->directory);
+        if ($directory === false) {
+            return 0;
+        }
+
+        $cutoff = $this->now() - $ttlSeconds;
+        $removed = 0;
+        while (($name = \readdir($directory)) !== false) {
+            if (\preg_match('/^corr_[0-9a-f]{64}\.json$/D', $name) !== 1) {
+                continue;
+            }
+
+            $path = $this->directory . '/' . $name;
+            $modified = \is_link($path) ? false : @\filemtime($path);
+            if ($modified !== false && $modified <= $cutoff && @\unlink($path)) {
+                ++$removed;
+            }
+        }
+        \closedir($directory);
+
+        return $removed;
     }
 
     private function now(): int

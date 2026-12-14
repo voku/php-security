@@ -37,7 +37,8 @@ final class TemplateInjectionRule implements Rule
 
     private const array PATTERNS = [
         // Twig / Jinja expression evaluations like {{7*7}}, {{_self.env}}, or Python MRO/class traversal
-        '/\{\{(?>[^}]{0,120}(?:__class__|__mro__|__subclasses__|__globals__|__builtins__)|\s*+(?:\d++\s*+[\*\+\-\/]\s*+\d++|[\'"]\d++[\'"]\s*+\*\s*+\d++|_self\b|dump\s*+\(|app\.|config\.|request\.))/i',
+        // (the search stops at the next "{{", which starts its own search: many "{" do not search the same text again)
+        '/\{\{(?>(?:(?!\{\{)[^}]){0,120}(?:__class__|__mro__|__subclasses__|__globals__|__builtins__)|\s*+(?:\d++\s*+[\*\+\-\/]\s*+\d++|[\'"]\d++[\'"]\s*+\*\s*+\d++|_self\b|dump\s*+\(|app\.|config\.|request\.))/i',
         // Smarty dangerous tags like {php}...{/php}, {include_php file="..."}, {eval var=...}
         '/\{\s*+(?:php\s*+\}|include_php\s++[^}]{1,200}+\}|eval\s++var\s*+=[^}]{1,200}+\})/i',
         // Java EL expressions like ${7*7} or ${T('java...')} or ${T(java...)}
