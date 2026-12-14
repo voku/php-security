@@ -9,24 +9,27 @@ The project is in early development and framework integrations should be tested 
 Use `SecurityProfile::observe()` or `SecurityMonitor::detectOnly()` and configure a reporter, such as `PsrLogReporter`.
 Observe mode never blocks, and without a reporter it will not produce logs. Review reports against representative traffic,
 identify false positives, and add narrowly scoped [exclusions](detection.md#false-positives). Then choose an enforcing
-level and test it before increasing strictness. See the [level table](detection.md#progressive-security-levels) for rule
-sets, thresholds and incomplete-inspection behavior.
+level and test it before increasing strictness: `SecurityProfile::withPreview()` records what the next level would decide
+without enforcing it, and `php-security level:advise` summarizes the recorded reports per level
+(see [try the next level first](detection.md#try-the-next-level-first)). See the
+[level table](detection.md#progressive-security-levels) for rule sets, thresholds and incomplete-inspection behavior.
 
 A report-only custom rule can be added through `SecurityProfile::withAddedRules()` with `reportOnly: true`. Its findings
 remain visible to reporters without contributing their score to enforcement. If a rule fails, the inspection is marked
-failed and a policy configured to block incomplete inspections can still block the request. Rules, reporters and decision policies are replaceable;
+failed; a failed report-only rule does not block the request, other failed rules do from the Standard level on. Rules, reporters and decision policies are replaceable;
 see [detection](detection.md) and [reporting](reporting.md).
 
 ## Request input
 
-`RequestInput` captures the URL path, query parameters, parsed body, cookies, `User-Agent` and `Referer`, and uploaded file
-names. It does not inspect uploaded file contents or other headers. `RequestInput::fromGlobals()` reads PHP globals; pass a
+`RequestInput` captures the URL path, query parameters, parsed body, cookies, the request headers besides `Authorization`
+and `Proxy-Authorization`, and the names and media types of uploaded files as sent by the client. The levels below Strict
+only inspect the `User-Agent` and `Referer` headers. Uploaded file contents are not inspected. `RequestInput::fromGlobals()` reads PHP globals; pass a
 parsed body when PHP or the framework has not populated `$_POST`. `fromGlobalsWithJsonFallback()` can read and parse a
 bounded JSON body. PSR-7 applications can use `RequestInput::fromPsr7()` after body parsing.
 
 An unparsed or unsupported body and inspection limits can produce an incomplete result. The policy determines whether to
 report or block it; the default `Policy::enforce()` blocks incomplete inspections, while Basic and Standard profiles do
-not. An incomplete result is never evidence that all input was clean. Configure request and PHP parser limits as well:
+not (a rule which failed blocks from Standard on). An incomplete result is never evidence that all input was clean. Configure request and PHP parser limits as well:
 this library cannot always determine whether the host has already truncated parsed fields.
 
 ## Frameworks and middleware
