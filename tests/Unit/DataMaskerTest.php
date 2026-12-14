@@ -387,6 +387,11 @@ final class DataMaskerTest extends TestCase
             "Array\n(\n    [password] => XXX\n    [p2] => 1\n    [pass_x] => XXX\n    [ok] => v\n)\n",
             $masker->mask(\print_r(['password' => 'hun)ter2', 'p2' => 1, 'pass_x' => 'hu[nter2', 'ok' => 'v'], true)),
         );
+        // a key with "[" keeps the continuation lines of its value
+        self::assertSame(
+            "Array\n(\n    [a[password] => XXX\n    [ok] => v\n)\n",
+            $masker->mask(\print_r(['a[password' => "first\nSECOND_SECRET", 'ok' => 'v'], true)),
+        );
         self::assertSame(
             "Array\n(\n    [private_key] => XXX\n    [ok] => v\n)\n",
             $masker->mask(\print_r(['private_key' => "-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----", 'ok' => 'v'], true)),
@@ -709,6 +714,8 @@ final class DataMaskerTest extends TestCase
             'curl -d ' . $data . ' -u bob:XXX https://a; curl -u XXX: -d ' . $data,
             $masker->mask('curl -d ' . $data . ' -u bob:secret1 https://a; curl -u sk_live_S3cret: -d ' . $data),
         );
+        $options = \str_repeat(' --compress', 10_000);
+        self::assertSame('mysqldump' . $options . ' -pXXX db', $masker->mask('mysqldump' . $options . ' -pS3cret db'));
     }
 
     public function testManyBlocksWithoutEndNeedLinearTime(): void
@@ -723,6 +730,8 @@ final class DataMaskerTest extends TestCase
             "'password' => string(1) \"",
             'mysql -u"password":',
             'mysql curl -u ',
+            'mysql -p ',
+            'mysql -a mysql ',
         ];
 
         // every start searched the rest of the input again: about 2 seconds per unit, now a few milliseconds
