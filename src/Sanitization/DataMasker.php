@@ -322,10 +322,10 @@ final readonly class DataMasker
         $patterns[] = '#(?:(?<=://)|(?<=:\\\\/\\\\/))(?<url_userinfo>[^/\s:@\\\\]*+:)[^\s/]+(?=@[^\s@/"\'\\\\]*+(?:[/?\#\s"\'),\\\\]|$))#u';
         $replacements[] = '${1}' . $literalMask;
         // curl-style -u secret: (API key as user name, e.g. Stripe) / -u user:secret / --user='user:secret'
-        // (the search for -u stops at the next "curl", which starts its own search: linear time for many of them)
-        $patterns[] = '#(?<cli_user_only>(?:\bcurl\b|\G(?!^))(?:(?!\bcurl\b)[^\r\n|;&])*?[ \t](?:-u|--user)(?:\s++|=)["\']?)[^\s:"\']++(?=:(?:["\'\s]|$))#u';
+        // (a "curl" without a match skips its whole command: a later "curl" in it would search the same text again)
+        $patterns[] = '#(?<cli_user_only>(?:\bcurl\b|\G(?!^))[^\r\n|;&]*?[ \t](?:-u|--user)(?:\s++|=)["\']?)[^\s:"\']++(?=:(?:["\'\s]|$))|\bcurl\b[^\r\n|;&]*+(*SKIP)(*FAIL)#u';
         $replacements[] = '${1}' . $literalMask;
-        $patterns[] = '#(?<cli_user>(?:\bcurl\b|\G(?!^))(?:(?!\bcurl\b)[^\r\n|;&])*?[ \t](?:-u|--user)(?:\s++|=)(?<uq>["\'])?[^\s:"\']*+:)(?(uq)(?:\k<uq>\\\\\k<uq>\k<uq>|(?!\k<uq>)[\s\S])*+|\S++)#u';
+        $patterns[] = '#(?<cli_user>(?:\bcurl\b|\G(?!^))[^\r\n|;&]*?[ \t](?:-u|--user)(?:\s++|=)(?<uq>["\'])?[^\s:"\']*+:)(?(uq)(?:\k<uq>\\\\\k<uq>\k<uq>|(?!\k<uq>)[\s\S])*+|\S++)|\bcurl\b[^\r\n|;&]*+(*SKIP)(*FAIL)#u';
         $replacements[] = '${1}' . $literalMask;
 
         // MySQL client password glued to -p (mysql -uroot -pS3cret), behind at most 64 other options

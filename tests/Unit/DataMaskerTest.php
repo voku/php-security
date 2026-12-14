@@ -702,6 +702,13 @@ final class DataMaskerTest extends TestCase
             $masker->mask('curl -u alice:secret1 https://a curl -u bob:secret2 https://b'),
         );
         self::assertSame('mysql -u root mysql -pXXX', $masker->mask('mysql -u root mysql -pS3cret'));
+
+        // a long command line is still masked (and not replaced as a whole, because of a PCRE limit)
+        $data = \str_repeat('a', 100_000);
+        self::assertSame(
+            'curl -d ' . $data . ' -u bob:XXX https://a; curl -u XXX: -d ' . $data,
+            $masker->mask('curl -d ' . $data . ' -u bob:secret1 https://a; curl -u sk_live_S3cret: -d ' . $data),
+        );
     }
 
     public function testManyBlocksWithoutEndNeedLinearTime(): void
