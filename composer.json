@@ -19,7 +19,9 @@
     "require": {
         "php": "^8.3",
         "psr/log": "^2.0 || ^3.0",
-        "voku/anti-xss": "^4.1.50"
+        "voku/anti-xss": "dev-master#74151661747c991ab3893c201b0a1a2a9609a1bd as 4.2.0",
+        "voku/portable-ascii": "dev-master#5017563f7668113d1a7422db4c0b7a1b11ec46d7 as 3.0.0",
+        "voku/portable-utf8": "dev-master#762dab4b11c08bcc7ad740f161652b2fa73490ef as 7.0.0"
     },
     "require-dev": {
         "nyholm/psr7": "^1.8",
