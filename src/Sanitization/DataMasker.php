@@ -243,8 +243,9 @@ final readonly class DataMasker
                 '#<(?<start_tag>(?<inner_tag>(?:[A-Za-z0-9_.-]++:)?' . $keyPattern . ')(?:\s[^>]{0,256})?)(?<!/)>((?:[^<]++|<!\[CDATA\[(?:[\s\S]*?\]\]>|[\s\S]*+))++)(</(?<end_tag>\2>)?)?#uis',
                 // print_r/var_dump dumps: nested Array/Object blocks; in indented (real) dumps the value plus continuation lines up to the next key or closing ) / },
                 // otherwise (flattened or ad-hoc text) the value up to the next "[key] =>", " )" or end of line
-                // (a next key of at most 512 bytes, so that not every " [" searches the rest of the line for its "]")
-                '#(?<start_php_array>(?<pr_indent>^[ \t]++)?\[[^\[\]\r\n]{0,128}?(?<![A-Za-z])' . $keyPattern . '(?![A-Za-z])[^\]\r\n]{0,128}?\][ \t]*+=>[ \t]*+)'
+                // (a next key of at most 512 bytes, so that not every " [" searches the rest of the line for its "]";
+                // only the key of an indented line may contain "[", so that not every "[" of a line searches the key)
+                '#(?<start_php_array>(?:(?<pr_indent>^[ \t]++)\[[^\]\r\n]{0,128}?|\[[^\[\]\r\n]{0,128}?)(?<![A-Za-z])' . $keyPattern . '(?![A-Za-z])[^\]\r\n]{0,128}?\][ \t]*+=>[ \t]*+)'
                     . '(?:' . \sprintf($varDumpBlock, 'vd_nested') . '|(?:Array|[^\r\n()]{1,128}? Object)\s*+(?:(?<php_nested>\((?:[^()]++|(?&php_nested))*+\))|\([\s\S]*+)'
                     . '|(?(pr_indent)[^\r\n]*+(?:\r?\n(?![ \t]*+(?:\[[^\]\r\n]*+\][ \t]*+=>|[)}]))[^\r\n]*+)*+'
                     . '|[^\r\n]*?(?=[ \t]++\[[^\]\r\n]{0,512}+\][ \t]*+=>|[ \t]++\)|[\r\n]|$)))#uism',
@@ -329,8 +330,10 @@ final readonly class DataMasker
         $patterns[] = '#(?<cli_user>(?:\bcurl\b|\G(?!^))[^\r\n|;&]*?[ \t](?:-u|--user)(?:\s++|=)(?<uq>["\'])?[^\s:"\']*+:)(?(uq)(?:\k<uq>\\\\\k<uq>\k<uq>|(?!\k<uq>)[\s\S])*+|\S++)|\bcurl\b[^\r\n|;&]*+(*SKIP)(*FAIL)#u';
         $replacements[] = '${1}' . $literalMask;
 
-        // MySQL client password glued to -p (mysql -uroot -pS3cret), behind at most 64 other options
-        $patterns[] = '#(?<![A-Za-z0-9_-])(?<mysql_p>(?:mysql|mysqldump|mysqladmin|mysqlimport|mysqlcheck)(?:[ \t]++-[^\s]*+(?:[ \t]++[^\s-][^\s]*+)?){0,64}?[ \t]++-p)(?=[^\s-])\S++#u';
+        // MySQL client password glued to -p (mysql -uroot -pS3cret), behind other options
+        // (the options are walked once and without backtracking; a client without such a "-p" skips its options,
+        // a later client name in them would walk the same options again)
+        $patterns[] = '#(?<mysql_p>(?<![A-Za-z0-9_-])(?:mysql|mysqldump|mysqladmin|mysqlimport|mysqlcheck)(?=[ \t])(?:(?![ \t]++-p[^\s-])[ \t]++-[^\s]*+(?:[ \t]++[^\s-][^\s]*+)?)*+(?:[ \t]++-p(?=[^\s-])|(*SKIP)(*FAIL)))\S++#u';
         $replacements[] = '${1}' . $literalMask;
 
         if ($this->maskAutonomousValues) {
