@@ -163,7 +163,9 @@ enum SecurityLevel: int
     {
         return match ($this) {
             self::Observe => [],
-            self::Basic, self::Standard => [NullByteRule::ID],
+            self::Basic => [NullByteRule::ID],
+            // the only critical heuristic rule: its score of 5 alone would never reach the threshold of 8
+            self::Standard => [NullByteRule::ID, CommandInjectionRule::ID],
             self::Strict => [NullByteRule::ID, CommandInjectionRule::ID, SsrfRule::ID],
             self::Max => [NullByteRule::ID, CommandInjectionRule::ID, SsrfRule::ID, SqlInjectionRule::ID],
         };

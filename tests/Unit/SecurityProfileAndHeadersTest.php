@@ -103,6 +103,12 @@ final class SecurityProfileAndHeadersTest extends TestCase
         self::assertSame(Decision::Block, $standard->inspectRequest($sqliAndXss)->decision);
         self::assertSame(Decision::Report, $standard->handle($incomplete)->decision);
         self::assertSame(Decision::Block, $standard->handle($failed)->decision);
+        // a critical finding blocks alone (score 5 < 8), a high one (path traversal, 4) does not
+        $command = new RequestInput([[InputSource::Query, ['host' => 'example.com; cat /etc/passwd']]]);
+        self::assertSame(['CMD-001'], $standard->inspectRequest($command)->result->ruleIds());
+        self::assertSame(Decision::Block, $standard->inspectRequest($command)->decision);
+        self::assertSame(Decision::Report, $observe->inspectRequest($command)->decision);
+        self::assertSame(Decision::Report, $standard->inspectRequest(new RequestInput([[InputSource::Query, ['file' => '../../etc/hosts']]]))->decision);
 
         // Level 3 (Strict): single High (XSS=4) blocks, incomplete blocks, Low (bidi=2) only reports
         $strict = SecurityProfile::strict()->buildMonitor();
