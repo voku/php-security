@@ -145,19 +145,25 @@ final class LevelAdviceTest extends TestCase
             \json_encode(['failed_rule_ids' => ['']] + $report),
             \json_encode(['failed_rule_ids' => [['SQL-001']]] + $report),
             \json_encode(['x' => \str_repeat('x', 1_100_000)] + $report),
+            // a too long line whose end looks like a report, and one of two pieces which is cut exactly at its end
+            \str_repeat('x', 1_048_575) . \json_encode($report),
+            \str_repeat('x', 2 * 1_048_575),
+            \json_encode(['findings' => []] + $report),
         ];
         \file_put_contents($this->file, \implode("\n", $lines) . "\n");
 
         [$exitCode, $output] = self::runCli(['level:advise', '--reports=' . $this->file, '--level=4']);
 
         self::assertSame(0, $exitCode, $output);
-        self::assertStringContainsString('Reports read: 1 (blocked when recorded: 0, blocked by their preview: 0)', $output);
-        // the too long line is read in two pieces
-        self::assertStringContainsString('Lines skipped: ' . (\count($lines) - 2 + 1) . "\n", $output);
+        // the first and the last line
+        self::assertStringContainsString('Reports read: 2 (blocked when recorded: 0, blocked by their preview: 0)', $output);
+        // a too long line counts once
+        self::assertStringContainsString('Lines skipped: ' . (\count($lines) - 3) . "\n", $output);
         // a rule which no level has does not count, a failed rule of the level does
-        self::assertStringContainsString("  standard  1\n", $output);
+        self::assertStringContainsString("  standard  2\n", $output);
         self::assertStringContainsString("       1  SQL-001      query." . \str_repeat('x', 381) . "\n", $output);
-        self::assertStringContainsString("       1  failed rule: SQL-001\n", $output);
+        self::assertStringContainsString("       2  failed rule: SQL-001\n", $output);
+        self::assertStringContainsString('2 reports have a failed rule, and a report does not say in which field', $output);
         self::assertStringNotContainsString('UNKNOWN-001', $output);
         self::assertStringNotContainsString("X\e", $output);
         self::assertDoesNotMatchRegularExpression('/[^\x20-\x7E\n]/', $output);

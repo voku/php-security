@@ -343,26 +343,33 @@ final readonly class SecurityProfile
             return new SecurityMonitor($this->buildDetector(), $this->buildPolicy(), $this->reporters);
         }
 
-        // one inspection for both levels, so the preview also needs the rules which only this level has (Observe has
-        // more rules than Basic): they are report-only for the preview
-        $previewRuleIds = \array_map(static fn (Rule $rule): string => $rule->id(), $this->previewLevel->rules());
-        $ownRules = \array_values(\array_filter(
-            $this->level->rules(),
-            static fn (Rule $rule): bool => !\in_array($rule->id(), $previewRuleIds, true),
-        ));
+        // one inspection for both levels: with the rules of this profile, and with the rules which only the preview
+        // level has (so a rule which was added to this profile is used instead of the one of the preview level)
+        $rules = [...$this->level->rules(), ...$this->extraRules];
+        $ruleIds = \array_map(static fn (Rule $rule): string => $rule->id(), $rules);
+        $previewRuleIds = [];
+        foreach ($this->previewLevel->rules() as $rule) {
+            $previewRuleIds[] = $rule->id();
+            if (!\in_array($rule->id(), $ruleIds, true)) {
+                $rules[] = $rule;
+            }
+        }
+
+        // the rules which only this level has (Observe has more rules than Basic) are report-only for the preview
+        $levelRuleIds = \array_map(static fn (Rule $rule): string => $rule->id(), $this->level->rules());
         $preview = new self(
             $this->previewLevel,
-            [...$ownRules, ...$this->extraRules],
-            $this->exclusions,
-            [...\array_map(static fn (Rule $rule): string => $rule->id(), $ownRules), ...$this->reportOnlyRuleIds],
-            $this->limits,
+            reportOnlyRuleIds: [...\array_values(\array_diff($levelRuleIds, $previewRuleIds)), ...$this->reportOnlyRuleIds],
         );
 
         return new SecurityMonitor(
             $this->buildDetector(),
             $this->buildPolicy(),
             $this->reporters,
-            preview: new SecurityMonitor($preview->buildDetector(), $preview->buildPolicy()),
+            preview: new SecurityMonitor(
+                IntrusionDetector::fromRules($rules, [...$this->exclusions, ...$this->previewLevel->exclusions()], $this->limits),
+                $preview->buildPolicy(),
+            ),
         );
     }
 

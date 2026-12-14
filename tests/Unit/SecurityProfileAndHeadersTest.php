@@ -27,6 +27,8 @@ use voku\PhpSecurity\Detection\InspectionLimits;
 use voku\PhpSecurity\Detection\InspectionResult;
 use voku\PhpSecurity\Detection\IntrusionDetector;
 use voku\PhpSecurity\Detection\Rule;
+use voku\PhpSecurity\Detection\Rule\TemplateInjectionRule;
+use voku\PhpSecurity\Detection\Rule\XssRule;
 use voku\PhpSecurity\Detection\Severity;
 use voku\PhpSecurity\Guard\GuardViolation;
 use voku\PhpSecurity\Http\SecurityHeaders;
@@ -225,6 +227,66 @@ final class SecurityProfileAndHeadersTest extends TestCase
                 }
             }
         }
+    }
+
+    public function testPreviewWithARuleWhichThePreviewLevelAlsoHas(): void
+    {
+        // an added rule is used instead of the rule of the preview level with its ID, and keeps its settings
+        $ssti = new RequestInput([[InputSource::Query, ['q' => '{{7*7}}']]]);
+        $enforcedRule = SecurityProfile::standard()->withAddedRules([new TemplateInjectionRule()]);
+        $report = $enforcedRule->withPreview(SecurityLevel::Strict)->buildMonitor()->inspectRequest($ssti);
+        self::assertSame($enforcedRule->buildMonitor()->inspectRequest($ssti)->decision, $report->decision);
+        self::assertSame(Decision::Report, $report->decision);
+        self::assertSame(Decision::Block, $report->previewDecision);
+        self::assertSame(['SSTI-001'], $report->result->ruleIds());
+
+        $xss = new RequestInput([[InputSource::Query, ['q' => '<script>alert(1)</script>']]]);
+        $reportOnlyRule = SecurityProfile::basic()->withAddedRules([new XssRule()], reportOnly: true);
+        $report = $reportOnlyRule->withPreview(SecurityLevel::Strict)->buildMonitor()->inspectRequest($xss);
+        self::assertSame($reportOnlyRule->buildMonitor()->inspectRequest($xss)->decision, $report->decision);
+        self::assertSame(Decision::Report, $report->previewDecision);
+        self::assertSame(Decision::Block, SecurityProfile::strict()->buildMonitor()->inspectRequest($xss)->decision);
+    }
+
+    public function testAFailedRuleWhereOnlyThePreviewInspectsDoesNotChangeTheDecision(): void
+    {
+        $failingRule = new class implements Rule {
+            public function id(): string
+            {
+                return 'APP-001';
+            }
+
+            public function severity(): Severity
+            {
+                return Severity::Low;
+            }
+
+            public function confidence(): Confidence
+            {
+                return Confidence::Heuristic;
+            }
+
+            public function matches(string $value): bool
+            {
+                return $value === 'trigger' ? throw new \RuntimeException('failed') : false;
+            }
+        };
+        $profile = SecurityProfile::standard()->withAddedRules([$failingRule]);
+
+        // the Standard level does not inspect this header, so the rule only fails for the preview
+        $header = new RequestInput([[InputSource::Header, ['X-Custom' => 'trigger']]]);
+        self::assertSame(Decision::Allow, $profile->buildMonitor()->inspectRequest($header)->decision);
+        $report = $profile->withPreview(SecurityLevel::Strict)->buildMonitor()->inspectRequest($header);
+        self::assertSame(Decision::Allow, $report->decision);
+        self::assertSame(Decision::Block, $report->previewDecision);
+        self::assertSame(['APP-001'], $report->result->failedRuleIds);
+
+        // it does inspect this one
+        $userAgent = new RequestInput([[InputSource::Header, ['User-Agent' => 'trigger', 'X-Custom' => '{{7*7}}']]]);
+        self::assertSame(Decision::Block, $profile->buildMonitor()->inspectRequest($userAgent)->decision);
+        $report = $profile->withPreview(SecurityLevel::Strict)->buildMonitor()->inspectRequest($userAgent);
+        self::assertSame(Decision::Block, $report->decision);
+        self::assertSame(['SSTI-001'], $report->result->ruleIds());
     }
 
     public function testPreviewLevelMustBeStricter(): void

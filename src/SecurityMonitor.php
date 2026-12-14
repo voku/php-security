@@ -59,8 +59,10 @@ final readonly class SecurityMonitor
         }
 
         $result = $this->preview->detector->inspectRequest($input);
+        // a failed rule has no location: it can have failed where only the preview inspects, so this detector inspects itself
+        $enforced = $result->failedRuleIds === [] ? $this->detector->partOf($result) : $this->detector->inspectRequest($input);
 
-        return $this->report($result, $this->detector->partOf($result), $this->preview->policy->decide($result), $context);
+        return $this->report($result, $enforced, $this->preview->policy->decide($result), $context);
     }
 
     /**

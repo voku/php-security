@@ -130,6 +130,9 @@ final readonly class IntrusionDetector
     /**
      * The part of a result which this detector would have found itself. The result has to come from a detector with the
      * same limits which finds at least as much: all rules of this one, and not more exclusions.
+     *
+     * A failed rule has no location: it is kept if this detector has the rule, also if it failed where this detector
+     * does not inspect.
      */
     public function partOf(InspectionResult $result): InspectionResult
     {

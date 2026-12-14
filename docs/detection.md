@@ -69,8 +69,8 @@ vendor/bin/php-security level:advise --reports=/var/log/my-app/security.jsonl --
 This counts, for every level, the recorded reports which the level would block, and with `--level` it lists the rules
 and fields of the reports which this level would block in addition. Its limits: only reported requests are in the file,
 a level is only judged correctly from reports of a setup which inspects at least as much (the level itself, a stricter
-one, or a preview of it), the extra rules, exclusions and overrides of your profile are not known to the command, and a
-report lists at most 20 findings.
+one, or a preview of it), the extra rules, exclusions and overrides of your profile are not known to the command, a
+report lists at most 20 findings, and it does not say in which field a rule failed.
 
 Framework presets exclude rules by field name across the application, not by route or authorization. Review these exclusions carefully; use narrowly scoped rules or application-specific integration when possible.
 

@@ -165,12 +165,20 @@ final readonly class Application
         $detectors = \array_map(static fn (SecurityLevel $level): IntrusionDetector => IntrusionDetector::forLevel($level), $levels);
         $policies = \array_map(static fn (SecurityLevel $level): Policy => $level->toPolicy(), $levels);
         $blocked = \array_fill(0, \count($levels), 0);
-        $reports = $skipped = $truncated = $blockedBefore = $blockedByPreview = $added = 0;
+        $reports = $skipped = $truncated = $withFailedRule = $blockedBefore = $blockedByPreview = $added = 0;
         $contents = [];
 
         try {
-            // a longer line is not a report, it is read and skipped in pieces
             while (($line = \fgets($handle, self::MAX_REPORT_LINE_BYTES)) !== false) {
+                if (\strlen($line) === self::MAX_REPORT_LINE_BYTES - 1 && !\str_ends_with($line, "\n")) {
+                    // a longer line is not a report: the rest of it is skipped too, it could look like one
+                    do {
+                        $rest = \fgets($handle, self::MAX_REPORT_LINE_BYTES);
+                    } while ($rest !== false && !\str_ends_with($rest, "\n"));
+                    ++$skipped;
+
+                    continue;
+                }
                 if (\trim($line) === '') {
                     continue;
                 }
@@ -229,6 +237,7 @@ final readonly class Application
                 $blockedBefore += (int) $wasBlocked;
                 $blockedByPreview += (int) (($report['preview_decision'] ?? null) === Decision::Block->value);
                 $truncated += (int) (\is_int($report['findings_total'] ?? null) && $report['findings_total'] > \count($findings));
+                $withFailedRule += (int) ($failedRuleIds !== []);
 
                 foreach ($levels as $level) {
                     $part = $detectors[$level->value]->partOf($result);
@@ -292,6 +301,9 @@ final readonly class Application
 
         if ($truncated > 0) {
             \fwrite($this->stdout, "\n{$truncated} reports have more findings than a report lists: a level can block more of these than counted here.\n");
+        }
+        if ($withFailedRule > 0) {
+            \fwrite($this->stdout, "\n{$withFailedRule} reports have a failed rule, and a report does not say in which field: a level which has the rule is counted\nas if it had failed there too, also if the level does not inspect that field (e.g. a header below strict).\n");
         }
         \fwrite($this->stdout, <<<'TXT'
 
