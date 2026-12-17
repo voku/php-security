@@ -57,7 +57,9 @@ KMS. Symmetric encryption with 256-bit keys is not the target of the post-quantu
 - Application data: use a maintained library that implements a defined format on top of the KEM, such as one built on
   PHP's Sodium KEM functions or `paragonie/pqcrypto_compat`. Check its release and audit status first. Do not combine
   KEM, KDF and AEAD yourself.
-- Only the wrapped data keys need re-wrapping; the payloads stay as they are.
+- If the payload does not authenticate the wrapped key or its key ID (for example as additional data), only the data
+  keys need re-wrapping and the payloads stay as they are. Check the format first: otherwise the payloads no longer
+  verify and must be re-encrypted too, with a fresh nonce.
 
 **C: different parties, RSA encrypts the data directly.** Move to the design of B: encrypt the data with a symmetric
 key and wrap only that key. This needs a one-time decrypt and re-encrypt. If the

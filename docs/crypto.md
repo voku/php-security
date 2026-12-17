@@ -37,7 +37,9 @@ $iban = $encrypter->decrypt($stored, "users.iban:{$userId}");
 ```
 
 The context binds a value to where it is stored: a value copied into another row or column fails to decrypt. Use
-something stable, such as table, column and primary key. Every failure throws `DecryptionFailed`, without saying why.
+something stable, such as table, column and primary key. Every failure throws `DecryptionFailed`.
+The message tells a malformed value from one that cannot be decrypted, but not whether the key, the context or the tag
+is wrong. Do not show it to clients.
 
 The stored value is ASCII: `psec1.`, then unpadded Base64url of the key ID, a random 24-byte nonce and the ciphertext
 with its 16-byte tag. The prefix, the key ID and the context are authenticated. Only the canonical encoding is
@@ -47,6 +49,7 @@ plaintext length) * 4 / 3)` characters, about 70 characters plus 4/3 of the plai
 ## Migrate existing RSA values
 
 ```php
+use voku\PhpSecurity\Crypto\DecryptionFailed;
 use voku\PhpSecurity\Crypto\MigratingDecrypter;
 use voku\PhpSecurity\Crypto\RsaPrivateKeyDecryptor;
 
@@ -85,15 +88,26 @@ Then, in order:
 2. Re-encrypt existing values in a batch job:
 
    ```php
+   $failedIds = [];
    foreach ($db->iterate('SELECT id, iban FROM users WHERE iban IS NOT NULL') as $row) {
-       $migrated = $reader->reencrypt($row['iban'], "users.iban:{$row['id']}");
+       try {
+           $migrated = $reader->reencrypt($row['iban'], "users.iban:{$row['id']}");
+       } catch (DecryptionFailed) {
+           $failedIds[] = $row['id'];
+           continue;
+       }
        if ($migrated !== null) {
            $db->update('users', ['iban' => $migrated], ['id' => $row['id'], 'iban' => $row['iban']]);
        }
    }
    ```
 
-   The `WHERE` on the old value avoids overwriting a concurrent update.
+   The `WHERE` on the old value avoids overwriting a concurrent update. Report the failed IDs, never the values, and
+   resolve each one: a rejected value stays as it is and blocks step 4.
+
+   **The batch makes legacy values look authentic.** A value forged with the public key, or copied from another row, is
+   encrypted under the context of the row where it is found; afterwards nothing shows that it was not genuine. First
+   make sure that only the application can write the column, and compare values with another source where you have one.
 3. Check that no legacy value is left, e.g. `WHERE iban NOT LIKE 'psec1.%'`, and that the legacy-read counter stays at
    zero.
 4. Replace `MigratingDecrypter` with `SymmetricEncrypter`, then retire the RSA private key.

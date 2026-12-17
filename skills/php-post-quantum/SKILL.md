@@ -27,20 +27,29 @@ The audit is read-only. Changes come afterwards, one reviewed step at a time.
 
 ## Step 1: First pass
 
-Run the scanner from `voku/php-security`. It lists places to read, never findings:
+Run the scanner from `voku/php-security`. It lists places to read, never findings. Keep the script and its output
+outside the repository, in a private directory:
 
 ```php
-<?php // scan.php, run with: php scan.php > candidates.json
-require __DIR__ . '/vendor/autoload.php';
+<?php // run with: php /path/to/audit/scan.php /path/to/project > /path/to/audit/candidates.json
+// the autoloader of any project that has voku/php-security installed
+require $argv[1] . '/vendor/autoload.php';
 
-$result = (new \voku\PhpSecurity\Crypto\Inventory\CryptoScanner())->scan(__DIR__);
+$result = (new \voku\PhpSecurity\Crypto\Inventory\CryptoScanner())->scan($argv[1]);
 echo json_encode($result->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), PHP_EOL;
 ```
 
-Each candidate has a file, line, pattern, the matched term only, a hint and `test_or_example`. Secret and key files
-appear by name (`secret-file`, `key-file`) and are never opened. `crypto-library` candidates come from `composer.json`
+Each candidate has a file, line, pattern, the matched term only, a hint and `test_or_example`. Files with
+common secret or key names appear by name (`secret-file`, `key-file`) and are not opened. Other names are not
+recognised: a file such as `parameters.yml` or `wp-config.php` is read, although only matched terms are reported. If the
+project keeps secrets in such files and they must not be read at all, scan a copy without them. `crypto-library` candidates come from `composer.json`
 and `composer.lock`. `vendor/` is skipped; pass `new CryptoScanner(includeVendor: true)` only to follow a library's
 default.
+
+**Close the gaps.** Each `not-examined` candidate is a file, line or rest of a file that the scanner skipped (too large,
+too long, binary, invalid JSON, or more matches than the limit). Search it for the same terms without printing whole
+lines, raise the limits (`maxFileBytes`, `maxPerPattern`), or list it as not covered in the result. Symlinks and other
+file types are not listed at all.
 
 Then search for the application's own wrappers (`Crypto`, `Security`, `Signer`, `Jwt`, `Token`, `Keys`, `Tls` in file
 and class names) and read them in full. The scanner cannot see an algorithm chosen by a variable.
@@ -55,7 +64,8 @@ and class names) and read them in full. The scanner cannot see an algorithm chos
 - A default is a choice. `openssl_public_encrypt()` without a padding argument uses PKCS#1 v1.5; a JWT library without
   an algorithm uses its documented default. Find the default for the **installed** version (from `composer.lock`) and
   cite the library's documentation or source. If you cannot, the record is unconfirmed.
-- Tests, fixtures, examples and documentation are not production uses, unless the same key is used in production.
+- Tests, fixtures, examples and documentation are not production uses, unless the code is deployed or the same key is
+  used in production. `test_or_example` only looks at the path.
 - One record per use. A helper called from forty places is one record at the helper, with its callers listed.
 
 **What to look for in PHP**
@@ -129,9 +139,9 @@ Say which one you used.
 
 | Use | Next step in PHP | Approach |
 |---|---|---|
-| `openssl_public_encrypt` where the same application decrypts | `SymmetricEncrypter` for new values, `MigratingDecrypter` + batch `reencrypt()` for old ones; see `docs/crypto.md` | `retire` the asymmetric use |
+| `openssl_public_encrypt` where the code that encrypts may also decrypt (one trust boundary; not a web process that only encrypts for a separate worker) | `SymmetricEncrypter` for new values, `MigratingDecrypter` + batch `reencrypt()` for old ones; see `docs/crypto.md` | `retire` the asymmetric use |
 | PKCS#1 v1.5 padding (no padding argument) | Urgent independently of quantum: padding-oracle attacks. Same migration; read old values with `RsaPadding::Pkcs1v15Insecure` and a `plaintextCheck` | `retire` |
-| Public-key encryption between different parties | A standard hybrid KEM (X-Wing / ML-KEM) through a maintained library or format (`age` for files); PHP 8.6 Sodium KEM functions or `paragonie/pqcrypto_compat` once its status allows. Readers first | `add_pq_alongside_classical` or `wait_for_ecosystem` |
+| Public-key encryption between different parties or trust boundaries | A standard hybrid KEM (X-Wing / ML-KEM) through a maintained library or format (`age` for files); PHP 8.6 Sodium KEM functions or `paragonie/pqcrypto_compat` once its status allows. Readers first | `add_pq_alongside_classical` or `wait_for_ecosystem` |
 | Sealed boxes, `sodium_crypto_kx` | Same as above: no drop-in post-quantum sealed box; do not build one | `wait_for_ecosystem` |
 | JWT / OAuth / OIDC signing | Make the algorithm and key set configurable; explicit allowlist; publish the new key next to the old, verifiers accept both, then switch the signer; retire the old key after the longest token lifetime. ML-DSA for JOSE needs library and IdP support: check, do not assume | `add_pq_alongside_classical` or `wait_for_ecosystem` |
 | SAML | Depends on the IdP and XML signature support | `vendor_request`, `wait_for_ecosystem` |

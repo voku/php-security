@@ -8,15 +8,18 @@ namespace voku\PhpSecurity\Crypto\Inventory;
  * Lists places in a PHP project that mention public-key cryptography, so a person or an agent knows where to read.
  * It never decides what a use is.
  *
- * It does not open files that usually hold secrets (.env, auth.json, private key files, keystores): they are reported
- * by name. A private key block inside a scanned file is reported by location only. A candidate holds only the matched
- * term, never the rest of the line. Symlinks are not followed.
+ * It does not open files whose names usually mean secrets (.env, auth.json, credentials.ini, private key files,
+ * keystores): they are reported by name. Secrets in files with other names are read, but a candidate holds only the
+ * matched term, never the rest of the line. A private key block inside a scanned file is reported by location only.
+ *
+ * Content of a supported file type that was skipped is reported as `not-examined`, so a gap is never silent. Symlinks,
+ * other file types and ignored directories are not followed or listed.
  */
 final readonly class CryptoScanner
 {
     private const string KEY_FILE = '/(?:\.(?:pem|key|crt|cer|der|p8|p12|pfx|jks|keystore|pub|asc|gpg)|(?:^|\/)id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?)$/i';
 
-    private const string SECRET_FILE = '/(?:^|\/)(?:\.env(?:\.[^\/]*)?|auth\.json|\.npmrc|\.netrc|[^\/]*\.tfvars(?:\.json)?|[^\/]*\.tfstate(?:\.backup)?|credentials(?:\.json)?|secrets?\.(?:ya?ml|json|env|php))$/i';
+    private const string SECRET_FILE = '/(?:^|\/)(?:\.env(?:\.[^\/]*)?|auth\.json|\.npmrc|\.netrc|[^\/]*\.tfvars(?:\.json)?|[^\/]*\.tfstate(?:\.backup)?|\.my\.cnf|service-account[^\/]*\.json|credentials|secrets?\.(?:env|php)|(?:[^\/]*[._-])?(?:credentials?|secrets?|passwords?)(?:[._-][^\/]*)?\.(?:ya?ml|json|ini|conf|cnf|xml|toml|neon)(?:\.dist)?)$/i';
 
     private const string TEXT_FILE = '/\.(?:php|phtml|inc|module|install|theme|twig|ya?ml|neon|xml|ini|conf|cnf|json|toml|sh)(?:\.dist)?$|(?:^|\/)(?:Dockerfile[^\/]*|\.htaccess)$/i';
 
@@ -25,6 +28,13 @@ final readonly class CryptoScanner
     private const string PRIVATE_KEY_BEGIN = '/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/';
 
     private const string PRIVATE_KEY_END = '/-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----/';
+
+    /** Base64 or an encryption header, optionally quoted, commented or concatenated; also matches empty lines. */
+    private const string PRIVATE_KEY_BODY = '/^[\s\'".*#\/]*+(?:(?:Proc-Type|DEK-Info|Version|Comment):.*|[A-Za-z0-9+\/=]*+(?:\\\\[rn])*+[\s\'".,;\\\\]*+)$/';
+
+    private const int MAX_LINE_BYTES = 4000;
+
+    private const string NOT_EXAMINED = 'not-examined';
 
     private const array IGNORED_DIRECTORIES = ['.git', '.hg', '.svn', 'node_modules', '.idea', '.phpunit.cache', '.phpstan.cache'];
 
@@ -69,10 +79,12 @@ final readonly class CryptoScanner
 
             $size = \filesize($absolute);
             if ($size === false || $size > $this->maxFileBytes) {
+                $candidates[] = self::notExamined($relative, null, $name, 'Not examined: the file is larger than the limit or its size is unknown. Search it by hand or raise maxFileBytes', $testOrExample);
                 continue;
             }
             $content = \file_get_contents($absolute);
             if ($content === false || \str_contains(\substr($content, 0, 8192), "\0")) {
+                $candidates[] = self::notExamined($relative, null, $name, 'Not examined: the file cannot be read or holds binary content', $testOrExample);
                 continue;
             }
             ++$filesScanned;
@@ -137,32 +149,53 @@ final readonly class CryptoScanner
         $inPrivateKey = false;
 
         $lines = \preg_split('/\R/', $content);
-        foreach ($lines === false ? [] : $lines as $index => $line) {
+        if ($lines === false) {
+            return [self::notExamined($file, null, \basename($file), 'Not examined: the file cannot be split into lines', $testOrExample)];
+        }
+        foreach ($lines as $index => $line) {
             if ($inPrivateKey) {
-                $inPrivateKey = \preg_match(self::PRIVATE_KEY_END, $line) !== 1;
-                continue;
+                if (\preg_match(self::PRIVATE_KEY_END, $line) === 1) {
+                    $inPrivateKey = false;
+                    continue;
+                }
+                if (\preg_match(self::PRIVATE_KEY_BODY, $line) === 1) {
+                    continue;
+                }
+                // the marker was only mentioned, e.g. in a comment, or the block has no end: do not hide the code after it
+                $inPrivateKey = false;
             }
             if (\preg_match(self::PRIVATE_KEY_BEGIN, $line) === 1) {
                 $candidates[] = new CryptoCandidate($file, $index + 1, 'private-key-block', 'unknown', '[private key block]', 'A private key in a file: do not copy it; tell a person', $testOrExample);
                 $inPrivateKey = \preg_match(self::PRIVATE_KEY_END, $line) !== 1;
                 continue;
             }
-            if (\strlen($line) > 4000) {
+            if (\strlen($line) > self::MAX_LINE_BYTES) {
+                $candidates[] = self::notExamined($file, $index + 1, '[long line]', 'Not examined: the line is too long. Search it by hand', $testOrExample);
                 continue;
             }
 
             foreach (CryptoPatterns::PATTERNS as $pattern) {
-                if (($counts[$pattern['id']] ?? 0) >= $this->maxPerPattern) {
+                $count = $counts[$pattern['id']] ?? 0;
+                if ($count > $this->maxPerPattern) {
                     continue;
                 }
                 if (\preg_match($pattern['regex'], $line, $match) === 1) {
-                    $counts[$pattern['id']] = ($counts[$pattern['id']] ?? 0) + 1;
+                    $counts[$pattern['id']] = $count + 1;
+                    if ($count === $this->maxPerPattern) {
+                        $candidates[] = self::notExamined($file, $index + 1, '[more: ' . $pattern['id'] . ']', 'Not listed: more matches of this pattern from this line on. Search the rest of the file by hand or raise maxPerPattern', $testOrExample);
+                        continue;
+                    }
                     $candidates[] = new CryptoCandidate($file, $index + 1, $pattern['id'], $pattern['family'], \trim(\substr($match[0], 0, 80)), $pattern['hint'], $testOrExample);
                 }
             }
         }
 
         return $candidates;
+    }
+
+    private static function notExamined(string $file, ?int $line, string $term, string $hint, bool $testOrExample): CryptoCandidate
+    {
+        return new CryptoCandidate($file, $line, self::NOT_EXAMINED, 'unknown', $term, $hint, $testOrExample);
     }
 
     /**
@@ -173,7 +206,7 @@ final readonly class CryptoScanner
         try {
             $data = \json_decode($content, true, 64, \JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
-            return [];
+            return [self::notExamined($file, null, \basename($file), 'Not examined: the file is not valid JSON, so its libraries are not listed', $testOrExample)];
         }
         if (!\is_array($data)) {
             return [];

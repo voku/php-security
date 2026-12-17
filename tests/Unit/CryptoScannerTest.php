@@ -161,6 +161,7 @@ final class CryptoScannerTest extends TestCase
         $result = $this->scan(['composer.json' => '{not json', 'sub/composer.lock' => '[]']);
 
         self::assertSame([], $result->byPattern('crypto-library'));
+        self::assertSame(['not-examined'], self::patternsIn($result, 'composer.json'));
     }
 
     public function testVendorIsSkippedUnlessAskedAndRepeatsAreCapped(): void
@@ -197,7 +198,7 @@ final class CryptoScannerTest extends TestCase
         self::assertSame(3, $result->filesScanned);
     }
 
-    public function testBinaryLargeAndUnknownFilesAreSkipped(): void
+    public function testBinaryAndLargeFilesAreReportedAsNotExaminedAndUnknownTypesAreSkipped(): void
     {
         $result = $this->scan([
             'bin.php' => "\0\0RSA",
@@ -206,8 +207,77 @@ final class CryptoScannerTest extends TestCase
             'README.md' => 'We use RSA.',
         ], new CryptoScanner(maxFileBytes: 1000));
 
-        self::assertSame([], $result->candidates);
+        self::assertSame(['not-examined'], self::patternsIn($result, 'bin.php'));
+        self::assertSame(['not-examined'], self::patternsIn($result, 'big.php'));
+        self::assertCount(2, $result->candidates);
         self::assertSame(0, $result->filesScanned);
+    }
+
+    public function testLongLinesAreReportedByLocationOnly(): void
+    {
+        $result = $this->scan(['a.php' => "<?php\n/* " . \str_repeat('hunter2 ', 600) . "*/ openssl_public_encrypt(\$a, \$b, \$c);\n"]);
+
+        self::assertSame(['not-examined'], self::patternsIn($result, 'a.php'));
+        self::assertSame(2, $result->candidates[0]->line);
+        self::assertStringNotContainsString('hunter2', \json_encode($result->toArray(), \JSON_THROW_ON_ERROR));
+    }
+
+    public function testCappedMatchesAreReportedOnce(): void
+    {
+        $result = $this->scan(
+            ['a.php' => "<?php\n" . \str_repeat("\$x = 'RS256';\n", 5), 'exact.php' => "<?php\n" . \str_repeat("\$x = 'RS256';\n", 3)],
+            new CryptoScanner(maxPerPattern: 3),
+        );
+
+        self::assertSame(['rsa', 'rsa', 'rsa', 'not-examined'], self::patternsIn($result, 'a.php'));
+        self::assertSame(5, $result->byPattern('not-examined')[0]->line);
+        self::assertSame(['rsa', 'rsa', 'rsa'], self::patternsIn($result, 'exact.php'));
+    }
+
+    public function testFindsCallsWithTheParenthesisOnTheNextLine(): void
+    {
+        $result = $this->scan(['a.php' => "<?php\nopenssl_sign\n    (\$data, \$signature, \$key);\nsodium_crypto_secretbox\r\n(\$m, \$n, \$k);\n"]);
+
+        self::assertSame(['crypto-api', 'crypto-api'], self::patternsIn($result, 'a.php'));
+        self::assertSame([2, 4], \array_map(static fn (CryptoCandidate $c): ?int => $c->line, $result->candidates));
+    }
+
+    public function testPrivateKeyMarkerWithoutABlockDoesNotHideLaterCode(): void
+    {
+        $result = $this->scan([
+            'comment.php' => "<?php\n// Recognizes -----BEGIN PRIVATE KEY-----\n\nopenssl_public_encrypt(\$a, \$b, \$c);\n// until -----END PRIVATE KEY-----\n",
+            'truncated.php' => "<?php\n\$k = '-----BEGIN PRIVATE KEY-----\nMIIE/RS256/x+y==\n';\nopenssl_public_encrypt(\$a, \$b, \$c);\n",
+        ]);
+
+        self::assertSame(['private-key-block', 'rsa', 'crypto-api'], self::patternsIn($result, 'comment.php'));
+        self::assertSame(['private-key-block', 'rsa', 'crypto-api'], self::patternsIn($result, 'truncated.php'));
+        self::assertSame(5, $result->inFile('truncated.php')[1]->line);
+    }
+
+    public function testQuotedAndEncryptedPrivateKeyBodiesAreNotMatched(): void
+    {
+        $result = $this->scan([
+            'quoted.php' => "<?php\n\$k = \"-----BEGIN PRIVATE KEY-----\\n\"\n    . \"MIIE/RS256/x+y==\\n\"\n    . \"ES256/DSA=\\n\"\n    . \"-----END PRIVATE KEY-----\";\n",
+            'encrypted.yaml' => "key: |\n  -----BEGIN RSA PRIVATE KEY-----\n  Proc-Type: 4,ENCRYPTED\n  DEK-Info: AES-128-CBC,00FF\n\n  MIIE/RS256/x+y==\n  -----END RSA PRIVATE KEY-----\n",
+        ]);
+
+        self::assertSame(['private-key-block'], self::patternsIn($result, 'quoted.php'));
+        self::assertSame(['private-key-block'], self::patternsIn($result, 'encrypted.yaml'));
+    }
+
+    public function testSecretDataFilesAreRecognizedByCommonNames(): void
+    {
+        $secret = ['credentials', 'credentials.ini', 'config/db-credentials.yml', 'config/secrets.prod.yaml', 'app_secret.toml', 'passwords.xml', 'service-account-prod.json', '.my.cnf'];
+        $open = ['src/Credentials.php', 'src/SecretStore.php', 'secretary.yaml', 'config/app.ini'];
+        $result = $this->scan(\array_fill_keys([...$secret, ...$open], "RS256\n"));
+
+        foreach ($secret as $file) {
+            self::assertSame(['secret-file'], self::patternsIn($result, $file), $file);
+        }
+        foreach ($open as $file) {
+            self::assertSame(['rsa'], self::patternsIn($result, $file), $file);
+        }
+        self::assertSame(\count($open), $result->filesScanned);
     }
 
     public function testSymlinksAreNotFollowed(): void
