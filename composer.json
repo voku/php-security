@@ -19,7 +19,7 @@
     "require": {
         "php": "^8.3",
         "psr/log": "^2.0 || ^3.0",
-        "voku/anti-xss": "^4.1.50"
+        "voku/anti-xss": "^4.2"
     },
     "require-dev": {
         "nyholm/psr7": "^1.8",
