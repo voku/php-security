@@ -10,8 +10,10 @@ use voku\PhpSecurity\Correlation\AnomalyTracker;
 use voku\PhpSecurity\Correlation\FileStorage;
 use voku\PhpSecurity\Correlation\InMemoryStorage;
 use voku\PhpSecurity\Detection\InputSource;
+use voku\PhpSecurity\Detection\IntrusionDetector;
 use voku\PhpSecurity\Detection\Rule\CommandInjectionRule;
 use voku\PhpSecurity\Detection\Rule\SerializedObjectRule;
+use voku\PhpSecurity\Detection\Rule\SqlInjectionRule;
 use voku\PhpSecurity\Detection\Rule\SsrfRule;
 use voku\PhpSecurity\Detection\Rule\StreamWrapperRule;
 use voku\PhpSecurity\Detection\Rule\TemplateInjectionRule;
@@ -110,6 +112,32 @@ final class SecurityAuditTest extends TestCase
         self::assertTrue($cmd->matches('1|whoami'));
     }
 
+    public function testCommandInjectionRuleIsNotDisabledByLineBreakPadding(): void
+    {
+        // about 10 kB of line breaks made the pattern fail (JIT stack limit), so the rule was skipped for the value
+        $result = IntrusionDetector::defaults()->inspect(\str_repeat("\n", 30_000) . '; cat /etc/passwd');
+
+        self::assertSame([], $result->failedRuleIds);
+        self::assertTrue($result->hasRule(CommandInjectionRule::ID));
+        self::assertFalse((new CommandInjectionRule())->matches(\str_repeat("\r\n \t", 8_000)));
+    }
+
+    public function testSqlInjectionRuleIsNotDisabledByDashPadding(): void
+    {
+        // about 10 kB of dashes behind "' or " made the comment patterns fail (backtrack limit), so the rule was skipped
+        $result = IntrusionDetector::defaults()->inspect("select char(114,111,111,116) ' or " . \str_repeat('-', 30_000) . 'x');
+
+        self::assertSame([], $result->failedRuleIds);
+        self::assertTrue($result->hasRule(SqlInjectionRule::ID));
+
+        $sql = new SqlInjectionRule();
+        self::assertTrue($sql->matches("admin'--" . \str_repeat('-', 30_000)));
+        self::assertTrue($sql->matches("' or foo " . \str_repeat('-- ', 10_000)));
+        self::assertTrue($sql->matches("' or---"));
+        self::assertFalse($sql->matches("' or foo " . \str_repeat('-- ', 10_000) . 'x'));
+        self::assertFalse($sql->matches("it's " . \str_repeat('- ', 15_000) . 'done'));
+    }
+
     public function testTemplateInjectionJavaQuotedAndPythonTraversal(): void
     {
         $ssti = new TemplateInjectionRule();
@@ -117,6 +145,10 @@ final class SecurityAuditTest extends TestCase
         self::assertTrue($ssti->matches("\${T('java.lang.Runtime')}"));
         self::assertTrue($ssti->matches("{{''.__class__.__mro__}}"));
         self::assertTrue($ssti->matches("{{'7'*7}}"));
+        // the search stops at the next "{{", which is found on its own
+        self::assertTrue($ssti->matches('{{ a {{ b.__class__ }}'));
+        self::assertFalse($ssti->matches('{{ a }} b.__class__'));
+        self::assertFalse($ssti->matches(\str_repeat('{', 32_768)));
     }
 
     #[BackupGlobals(true)]

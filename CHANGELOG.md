@@ -12,6 +12,11 @@
   common log formats: raw query strings, header/YAML/INI lines, JSON-escaped text, var_dump/var_export/serialize dumps,
   connection strings and URL or CLI credentials
 - Trusted-proxy aware client IP resolver
+- `ClamAvScanner` scans files with a ClamAV daemon; every answer besides an explicit "OK" throws `ScanFailed`, so a file
+  which could not be scanned is never reported as clean
+- `UploadValidator` checks an entry of `$_FILES`: real size and media type, matching extension, filename and virus scan
+- `FileResponseHeaders` for downloads (RFC 6266 filename) and for sandboxed inline documents
+- `SessionLifecycle` (new session ID, complete logout) and `SessionCsrfToken`
 - Optional Fail2ban integration with config generator and server check
 - `SymmetricEncrypter` with `Keyring` and context binding, plus `MigratingDecrypter` and `RsaPrivateKeyDecryptor` to
   move values written with `openssl_public_encrypt()` to it; `plaintextCheck` rejects PKCS#1 v1.5 values that OpenSSL
@@ -21,3 +26,21 @@
 - `php-post-quantum` agent skill: inventory, classification, ranking and safe migration for PHP applications, adapted
   from Factory AI's migrate-post-quantum (see NOTICE.md)
 - Agent prompt and migration guide for inventorying asymmetric encryption (`openssl_public_encrypt()` and similar)
+- Security audit: the command, SQL and template rules and `DataMasker` need linear time for padded input (long runs of
+  line breaks, dashes, `{{` or opened blocks); before, such padding disabled a rule (PCRE limit) or needed seconds
+- `DataMasker` masks a block without an end (CDATA section, JSON object or array, var_dump/print_r/var_export block,
+  Xdebug string) up to the end of the input
+- The correlation storages are bounded: `InMemoryStorage` keeps at most 10,000 identities and `FileStorage` removes the
+  files of expired identities (`FileStorage::purge()`)
+- `NullByteGuard::assertNoneInArray()` also checks `stdClass` objects and `SecurityHeaders` rejects invalid header names
+- Levels: `Standard`, `Strict` and `Max` block if a rule could not run, also with `withBlockIncomplete(false)`
+  (`Policy::enforce(blockFailed: ...)`, by default like `blockIncomplete`); a failed report-only rule never blocks
+- Levels: `Standard` blocks a single `CMD-001` finding
+- Levels: `Strict` and `Max` inspect all request headers besides `Authorization` and `Proxy-Authorization`; the other
+  levels and `IntrusionDetector::defaults()` keep `User-Agent` and `Referer` with the new `Exclusion::headersExcept()`.
+  `RequestInput` now contains all these headers, so a detector built without this exclusion inspects them
+- The media type which the client sent for an upload is inspected. The locations of PSR-7 uploads changed from
+  `file_name.<field>` to `file_name.<field>.name` and `file_name.<field>.type`
+- `SecurityProfile::withPreview()` records what a stricter level would decide (`preview_decision` in the report) without
+  enforcing it
+- `php-security level:advise --reports=FILE [--level=LEVEL]` counts what each level would block of recorded reports

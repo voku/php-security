@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace voku\PhpSecurity;
 
+use voku\PhpSecurity\Detection\Exclusion;
 use voku\PhpSecurity\Detection\Rule;
 use voku\PhpSecurity\Detection\Rule\BidiControlRule;
 use voku\PhpSecurity\Detection\Rule\CommandInjectionRule;
@@ -35,14 +36,15 @@ enum SecurityLevel: int
     /**
      * Level 1: Minimal enforcement for legacy projects. Deterministic criticals + low-FP core rules only.
      *
-     * Leaves blockIncomplete=false (incomplete or failed inspections without a blocking finding only report).
+     * Leaves blockIncomplete=false and blockFailed=false (incomplete or failed inspections without a blocking finding only report).
      */
     case Basic = 1;
 
     /**
      * Level 2: Balanced out-of-the-box default for web apps (WordPress, Laravel, CMS, custom PHP).
      *
-     * Leaves blockIncomplete=false and threshold=8; use SecurityProfile::standard()->withBlockIncomplete(true) or Strict to block incomplete/failed inspections.
+     * Leaves blockIncomplete=false and threshold=8; use SecurityProfile::standard()->withBlockIncomplete(true) or Strict to block incomplete inspections.
+     * An inspection with a rule which could not run (e.g. PCRE limit) is blocked: legitimate input does not do that, padding does.
      */
     case Standard = 2;
 
@@ -118,6 +120,20 @@ enum SecurityLevel: int
         };
     }
 
+    /**
+     * Up to Standard, only the headers which applications usually print or store are inspected. Strict and Max inspect
+     * every header (besides cookies and credentials, see RequestInput), e.g. "X-Forwarded-Host" or your own "X-..." headers.
+     *
+     * @return list<Exclusion>
+     */
+    public function exclusions(): array
+    {
+        return match ($this) {
+            self::Observe, self::Basic, self::Standard => [Exclusion::headersExcept(['User-Agent', 'Referer'])],
+            self::Strict, self::Max => [],
+        };
+    }
+
     public function isEnforcing(): bool
     {
         return $this !== self::Observe;
@@ -145,13 +161,26 @@ enum SecurityLevel: int
     }
 
     /**
+     * A failed rule (e.g. PCRE limit) is not a big form, so unlike blockIncomplete() it is already on at Standard.
+     */
+    public function blockFailed(): bool
+    {
+        return match ($this) {
+            self::Observe, self::Basic => false,
+            self::Standard, self::Strict, self::Max => true,
+        };
+    }
+
+    /**
      * @return list<string>
      */
     public function alwaysBlockRuleIds(): array
     {
         return match ($this) {
             self::Observe => [],
-            self::Basic, self::Standard => [NullByteRule::ID],
+            self::Basic => [NullByteRule::ID],
+            // the only critical heuristic rule: its score of 5 alone would never reach the threshold of 8
+            self::Standard => [NullByteRule::ID, CommandInjectionRule::ID],
             self::Strict => [NullByteRule::ID, CommandInjectionRule::ID, SsrfRule::ID],
             self::Max => [NullByteRule::ID, CommandInjectionRule::ID, SsrfRule::ID, SqlInjectionRule::ID],
         };
@@ -171,6 +200,7 @@ enum SecurityLevel: int
             blockIncomplete: $this->blockIncomplete(),
             alwaysBlockRuleIds: $this->alwaysBlockRuleIds(),
             reportOnlyRuleIds: $reportOnlyRuleIds,
+            blockFailed: $this->blockFailed(),
         );
     }
 }

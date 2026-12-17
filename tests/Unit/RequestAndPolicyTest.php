@@ -14,6 +14,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use voku\PhpSecurity\Detection\Exclusion;
 use voku\PhpSecurity\Detection\IncompleteReason;
 use voku\PhpSecurity\Detection\InputSource;
 use voku\PhpSecurity\Detection\InspectionResult;
@@ -24,7 +25,9 @@ use voku\PhpSecurity\Policy\Policy;
 use voku\PhpSecurity\Report\ReportContext;
 use voku\PhpSecurity\Report\SecurityReport;
 use voku\PhpSecurity\Request\RequestInput;
+use voku\PhpSecurity\SecurityLevel;
 use voku\PhpSecurity\SecurityMonitor;
+use voku\PhpSecurity\SecurityProfile;
 
 final class RequestAndPolicyTest extends TestCase
 {
@@ -52,6 +55,116 @@ final class RequestAndPolicyTest extends TestCase
         yield 'cookie' => [$request->withCookieParams(['q' => '1 or 1=1']), InputSource::Cookie];
         yield 'header' => [$request->withHeader('User-Agent', '1 or 1=1'), InputSource::Header];
         yield 'file name' => [$request->withUploadedFiles(['f' => [$file]]), InputSource::FileName];
+        yield 'file type' => [
+            $request->withUploadedFiles(['f' => new UploadedFile(Stream::create(''), 0, \UPLOAD_ERR_OK, 'x.png', 'image/png"><script>alert(1)</script>')]),
+            InputSource::FileName,
+        ];
+    }
+
+    #[BackupGlobals(true)]
+    public function testOtherHeadersAreInspectedFromTheStrictLevelOn(): void
+    {
+        $_GET = $_POST = $_COOKIE = $_FILES = [];
+        $_SERVER['REQUEST_URI'] = '/';
+        $_SERVER['HTTP_USER_AGENT'] = 'phpunit';
+        $_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'] = '<script>alert(1)</script>';
+        $_SERVER['CONTENT_TYPE'] = "text/plain' or 1=1 -- ";
+        $_SERVER['HTTP_COOKIE'] = 'a=<script>alert(1)</script>';
+        $_SERVER['HTTP_AUTHORIZATION'] = 'Basic <script>alert(1)</script>';
+        $psr7 = new ServerRequest('GET', 'https://example.com/', [
+            'user-agent' => 'phpunit',
+            'x-http-method-override' => '<script>alert(1)</script>',
+            'CONTENT-TYPE' => "text/plain' or 1=1 -- ",
+            'Cookie' => 'a=<script>alert(1)</script>',
+            'authorization' => 'Basic <script>alert(1)</script>',
+        ]);
+
+        foreach ([RequestInput::fromGlobals(), RequestInput::fromPsr7($psr7)] as $input) {
+            $locations = static fn (IntrusionDetector $detector): array => \array_map(
+                static fn ($finding): string => $finding->ruleId . ' ' . $finding->location->toLogString(),
+                $detector->inspectRequest($input)->findings,
+            );
+
+            // cookies are inspected as their own part and credentials never
+            self::assertEqualsCanonicalizing(
+                ['XSS-001 header.X-Http-Method-Override', 'SQL-001 header.Content-Type'],
+                $locations(IntrusionDetector::forLevel(SecurityLevel::Strict)),
+            );
+            self::assertSame([], $locations(IntrusionDetector::forLevel(SecurityLevel::Standard)));
+            self::assertSame([], $locations(IntrusionDetector::defaults()));
+            self::assertSame([], $locations(SecurityProfile::basic()->buildDetector()));
+            self::assertCount(2, $locations(SecurityProfile::max()->buildDetector()));
+            // your own selection
+            self::assertSame(
+                ['XSS-001 header.X-Http-Method-Override'],
+                $locations(new IntrusionDetector(IntrusionDetector::defaultRules(), [Exclusion::headersExcept(['x-http-method-override'])])),
+            );
+        }
+
+        // the headers which were always inspected
+        $_SERVER['HTTP_REFERER'] = 'https://example.com/?q=<script>alert(1)</script>';
+        self::assertTrue(IntrusionDetector::forLevel(SecurityLevel::Basic)->inspectRequest(RequestInput::fromGlobals())->isClean());
+        self::assertSame(['XSS-001'], IntrusionDetector::forLevel(SecurityLevel::Standard)->inspectRequest(RequestInput::fromGlobals())->ruleIds());
+    }
+
+    public function testUsualHeadersAreCleanAtTheMaxLevel(): void
+    {
+        $request = new ServerRequest('POST', 'https://www.example.com/items?sort=name', [
+            'Host' => 'www.example.com',
+            'Connection' => 'keep-alive',
+            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            'Sec-Ch-Ua' => '"Chromium";v="131", "Google Chrome";v="131", "Not_A Brand";v="24"',
+            'Sec-Ch-Ua-Mobile' => '?0',
+            'Sec-Ch-Ua-Platform' => '"Windows"',
+            'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            'Accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+            'Sec-Fetch-Site' => 'same-origin',
+            'Sec-Fetch-User' => '?1',
+            'Referer' => 'https://www.example.com/search?q=shoes&page=2',
+            'Accept-Encoding' => 'gzip, deflate, br, zstd',
+            'Accept-Language' => 'de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7',
+            'Priority' => 'u=0, i',
+            'If-None-Match' => 'W/"5e8-19a2b3c4d5e"',
+            'If-Modified-Since' => 'Mon, 14 Dec 2026 10:00:00 GMT',
+            'Content-Type' => 'multipart/form-data; boundary=----WebKitFormBoundary7MA4YWxkTrZu0gW',
+            'Origin' => 'https://www.example.com',
+            'Range' => 'bytes=0-1023',
+            'X-Requested-With' => 'XMLHttpRequest',
+            'X-Csrf-Token' => 'kP3vXh0Qm9o2Jw7yT5nB1cZ8uR4eL6aS0dF2gH3j',
+            'X-Request-Id' => '4f1c2e7a-9b3d-4c8e-a1f0-6d5b7c9e2a10',
+            'Traceparent' => '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+            'Baggage' => 'userId=alice,serverNode=DF%2028,isProduction=false',
+            'X-Forwarded-For' => '203.0.113.7, 198.51.100.4',
+            'Forwarded' => 'for=203.0.113.7;proto=https;by=198.51.100.4, for="[2001:db8::1]:4711"',
+            'Via' => '1.1 varnish, 2.0 cloudfront.net (CloudFront)',
+            'Cf-Visitor' => '{"scheme":"https"}',
+            'X-Cloud-Trace-Context' => '105445aa7843bc8bf206b12000100000/1;o=1',
+            'Hx-Current-Url' => 'https://example.com/items?sort=name&dir=asc',
+            'Access-Control-Request-Headers' => 'content-type,x-requested-with',
+            'Content-Disposition' => 'attachment; filename="report (final).pdf"',
+            'Prefer' => 'return=representation; handling="strict"',
+            'Authorization' => 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl',
+            'Cookie' => 'session=abc; theme=dark',
+        ]);
+        $input = RequestInput::fromPsr7($request->withParsedBody([]));
+
+        self::assertCount(33, $input->parts[4][1]);
+        self::assertTrue(IntrusionDetector::forLevel(SecurityLevel::Max)->inspectRequest($input)->isClean());
+    }
+
+    public function testUsualMediaTypesOfUploadsAreClean(): void
+    {
+        $detector = IntrusionDetector::forLevel(SecurityLevel::Max);
+        $types = [
+            'image/png', 'image/svg+xml', 'text/html', 'text/plain; charset=utf-8', 'application/pdf', 'application/octet-stream',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/x-php', 'text/javascript', '',
+        ];
+        foreach ($types as $type) {
+            $files = ['f' => new UploadedFile(Stream::create(''), 0, \UPLOAD_ERR_OK, 'report.pdf', $type)];
+            $request = (new ServerRequest('POST', 'https://example.com/'))->withParsedBody([])->withUploadedFiles($files);
+
+            self::assertTrue($detector->inspectRequest(RequestInput::fromPsr7($request))->isClean(), $type);
+        }
     }
 
     public function testUnparsedPsr7BodyIsNotClean(): void
@@ -78,12 +191,15 @@ final class RequestAndPolicyTest extends TestCase
         $_GET = ['q' => '1 or 1=1'];
         $_POST = [];
         $_COOKIE = ['c' => "\0"];
-        $_FILES = ['f' => ['name' => ['../../x'], 'full_path' => [''], 'tmp_name' => ['/tmp/x'], 'error' => [0], 'size' => [1]]];
+        $_FILES = [
+            'f' => ['name' => ['../../x'], 'full_path' => [''], 'tmp_name' => ['/tmp/x'], 'error' => [0], 'size' => [1]],
+            'g' => ['name' => 'x.png', 'full_path' => 'x.png', 'type' => "image/png' or 1=1 -- ", 'tmp_name' => '/tmp/y', 'error' => 0, 'size' => 1],
+        ];
 
         $result = IntrusionDetector::defaults()->inspectRequest(RequestInput::fromGlobals());
         $locations = \array_map(static fn ($finding): string => $finding->location->toLogString(), $result->findings);
 
-        self::assertSame(['query.q', 'cookie.c', 'file_name.f.name.0'], $locations);
+        self::assertSame(['query.q', 'cookie.c', 'file_name.f.name.0', 'file_name.g.type'], $locations);
     }
 
     #[BackupGlobals(true)]

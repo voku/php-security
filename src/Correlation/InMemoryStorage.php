@@ -11,7 +11,15 @@ namespace voku\PhpSecurity\Correlation;
 final class InMemoryStorage implements CorrelationStorageInterface
 {
     /**
-     * @var array<string, list<array{time: int, score: int}>>
+     * A worker lives long and the client chooses the identities (e.g. every address of an IPv6 network),
+     * so beyond this number the identity which was not recorded for the longest time is dropped.
+     */
+    private const int MAX_IDENTITIES = 10_000;
+
+    /**
+     * Score per identity and second (at most one entry per second of the window), the least recently recorded identity first.
+     *
+     * @var array<array-key, array<int, int>>
      */
     private array $events = [];
 
@@ -34,9 +42,16 @@ final class InMemoryStorage implements CorrelationStorageInterface
         $now = $this->now();
         $this->cleanup($key, $now, $ttlSeconds);
 
-        $this->events[$key][] = ['time' => $now, 'score' => $score];
+        $events = $this->events[$key] ?? [];
+        $events[$now] = ($events[$now] ?? 0) + $score;
+        // appended again, so that the first identity is the one which was not recorded for the longest time
+        unset($this->events[$key]);
+        $this->events[$key] = $events;
+        if (\count($this->events) > self::MAX_IDENTITIES) {
+            unset($this->events[\array_key_first($this->events)]);
+        }
 
-        return $this->sum($key);
+        return \array_sum($events);
     }
 
     #[\Override]
@@ -44,7 +59,7 @@ final class InMemoryStorage implements CorrelationStorageInterface
     {
         $this->cleanup($key, $this->now(), $ttlSeconds);
 
-        return $this->sum($key);
+        return \array_sum($this->events[$key] ?? []);
     }
 
     #[\Override]
@@ -65,31 +80,12 @@ final class InMemoryStorage implements CorrelationStorageInterface
         }
 
         $cutoff = $now - $ttlSeconds;
-        $active = [];
-        foreach ($this->events[$key] as $entry) {
-            if ($entry['time'] > $cutoff) {
-                $active[] = $entry;
-            }
-        }
+        $active = \array_filter($this->events[$key], static fn (int $time): bool => $time > $cutoff, \ARRAY_FILTER_USE_KEY);
 
         if ($active === []) {
             unset($this->events[$key]);
         } else {
             $this->events[$key] = $active;
         }
-    }
-
-    private function sum(string $key): int
-    {
-        if (!isset($this->events[$key])) {
-            return 0;
-        }
-
-        $total = 0;
-        foreach ($this->events[$key] as $entry) {
-            $total += $entry['score'];
-        }
-
-        return $total;
     }
 }

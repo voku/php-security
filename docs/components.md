@@ -13,6 +13,11 @@ The components can be used independently or together. They do not automatically 
   interpret forwarded addresses. It returns `null` when the client cannot be established safely.
 - **Response headers:** `SecurityHeaders` provides configurable header sets. Evaluate CSP, HSTS, framing and cross-origin
   settings against your deployment before enabling restrictive settings.
+- **Uploads:** `UploadValidator` checks size, media type, extension and name of one `$_FILES` entry and can use a
+  `VirusScanner`. See [Uploads and downloads](#uploads-and-downloads).
+- **Downloads:** `FileResponseHeaders` builds the headers for untrusted files, as attachment or as sandboxed document.
+- **Session:** `SessionLifecycle::regenerate()` after a login or role change, `SessionLifecycle::destroy()` for the logout.
+  `SessionCsrfToken` keeps one token per session; call `rotate()` together with `regenerate()`.
 - **Correlation:** `AnomalyTracker` and `CorrelatingPolicy` can track repeated events using configured storage and identity.
   Consider shared addresses, storage lifecycle and availability before enabling correlation-based blocking.
 - **Encryption:** `SymmetricEncrypter` replaces `openssl_public_encrypt()` where the same application encrypts and
@@ -22,3 +27,34 @@ The components can be used independently or together. They do not automatically 
   See the [PHP post-quantum skill](../skills/php-post-quantum/SKILL.md).
 - **Confirmed events:** the optional [Fail2ban integration](fail2ban.md) logs application-confirmed events separately
   from heuristic detection findings.
+
+## Uploads and downloads
+
+```php
+use voku\PhpSecurity\Http\FileResponseHeaders;
+use voku\PhpSecurity\Upload\ClamAvScanner;
+use voku\PhpSecurity\Upload\UploadValidator;
+
+$validator = new UploadValidator(
+    allowedTypes: ['image/png' => ['png'], 'image/jpeg' => ['jpg', 'jpeg']],
+    maxBytes: 5_000_000,
+    scanner: new ClamAvScanner('unix:///var/run/clamav/clamd.ctl'),
+);
+
+$rejection = $validator->validate($_FILES['avatar']);
+if ($rejection !== null) {
+    // show your own message for the UploadRejection case
+}
+
+// later, for the download
+FileResponseHeaders::attachment($originalName, 'image/png')->send(overwrite: true);
+```
+
+- `validate()` throws `ScanFailed` if the scanner is not reachable, too slow or reports an error. Do not accept the upload
+  then. `scanner: null` is an explicit decision for uploads without a scan.
+- Store uploads below a generated name outside of the document root. A matching media type does not prove that a file is
+  harmless.
+- `ClamAvScanner` sends the content to the daemon, so the daemon needs no access to the temporary file. Files above its
+  `StreamMaxLength` fail. ClamAV reports files above `MaxFileSize` or `MaxScanSize` and encrypted archives as clean unless
+  `AlertExceedsMax` and `AlertEncrypted` are enabled in `clamd.conf`.
+- The media type check needs the PHP extension `fileinfo`.

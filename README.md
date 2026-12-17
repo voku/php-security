@@ -17,13 +17,16 @@ composer require voku/php-security
 - **See before you block.** Observe suspicious requests and inspect reports without interrupting users.
 - **Adopt it step by step.** Choose progressive levels from observe-only to stricter enforcement; tune rules and exclusions
   against your own traffic, including ordinary requests such as `?insert=1`. Levels `Basic` and `Standard` leave
-  `blockIncomplete: false` to avoid blocking large legitimate forms, so `Incomplete` or `Failed` inspections without
+  `blockIncomplete: false` to avoid blocking large legitimate forms, so `Incomplete` inspections without
   a prior blocking finding only report unless you enable `SecurityProfile::standard()->withBlockIncomplete(true)` or
-  move to `Strict`/`Max`.
+  move to `Strict`/`Max`. A rule which could not run blocks from `Standard` on.
+- **Try the next level before you enforce it.** `withPreview()` records what a stricter level would decide, and
+  `php-security level:advise` shows what each level would block of your recorded reports.
 - **Bring your own tools.** Send reports to PSR-3 loggers, PSR-14 listeners, JSON Lines or your own reporter. Integrate with
   PSR-15 middleware or use the components directly.
 - **Build on focused components.** Use guards for NUL bytes, headers and paths, XSS sanitization powered by
-  [voku/anti-xss](https://github.com/voku/anti-xss), trusted-proxy client IP resolution, and optional response headers.
+  [voku/anti-xss](https://github.com/voku/anti-xss), trusted-proxy client IP resolution, upload checks with ClamAV,
+  CSRF tokens, session handling, and optional response headers.
 - **Migrate away from RSA.** Replace `openssl_public_encrypt()` where the same application encrypts and decrypts, with
   versioned symmetric encryption, key rotation and a migration path for existing values. Find what to migrate with
   `CryptoScanner` and the [PHP post-quantum skill](skills/php-post-quantum/SKILL.md).

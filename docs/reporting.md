@@ -1,7 +1,7 @@
 # Reporting
 
 `SecurityMonitor` creates one `SecurityReport` per inspection and gives it to every reporter, if the decision is `report`
-or `block`. There is no preferred target.
+or `block`, or if a [preview](detection.md#try-the-next-level-first) would not allow the request. There is no preferred target.
 
 | You have ...                                        | Use                                                     |
 |-----------------------------------------------------|---------------------------------------------------------|
@@ -54,6 +54,7 @@ final readonly class MetricsReporter implements Reporter
   "id": "9f2c0c4e5b7a4d1f8e3a6b5c4d3e2f10",
   "time": "2026-07-01T10:00:00.500Z",
   "decision": "report",
+  "preview_decision": null,
   "inspection_status": "complete",
   "score": 4,
   "rule_ids": ["SQL-001"],
@@ -69,7 +70,8 @@ final readonly class MetricsReporter implements Reporter
 }
 ```
 
-At most 20 findings are listed, `findings_total` has the real number. `schema_version` changes if a field is removed, renamed
+At most 20 findings are listed, `findings_total` has the real number. `preview_decision` is `null` without
+`SecurityProfile::withPreview()`; with it, the findings are the ones of the previewed level. `schema_version` changes if a field is removed, renamed
 or gets another meaning, new fields can be added at any time.
 
 ## Privacy

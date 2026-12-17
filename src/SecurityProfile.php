@@ -45,6 +45,7 @@ final readonly class SecurityProfile
         private array $reporters = [],
         private ?AnomalyTracker $tracker = null,
         private ?string $correlationIdentity = null,
+        private ?SecurityLevel $previewLevel = null,
     ) {
     }
 
@@ -121,6 +122,7 @@ final readonly class SecurityProfile
             $this->reporters,
             $this->tracker,
             $this->correlationIdentity,
+            $this->previewLevel,
         );
     }
 
@@ -138,6 +140,7 @@ final readonly class SecurityProfile
             $this->reporters,
             $this->tracker,
             $this->correlationIdentity,
+            $this->previewLevel,
         );
     }
 
@@ -155,6 +158,7 @@ final readonly class SecurityProfile
             $this->reporters,
             $this->tracker,
             $this->correlationIdentity,
+            $this->previewLevel,
         );
     }
 
@@ -172,6 +176,7 @@ final readonly class SecurityProfile
             $this->reporters,
             $this->tracker,
             $this->correlationIdentity,
+            $this->previewLevel,
         );
     }
 
@@ -192,6 +197,7 @@ final readonly class SecurityProfile
             $this->reporters,
             $this->tracker,
             $this->correlationIdentity,
+            $this->previewLevel,
         );
     }
 
@@ -209,6 +215,7 @@ final readonly class SecurityProfile
             $this->reporters,
             $this->tracker,
             $this->correlationIdentity,
+            $this->previewLevel,
         );
     }
 
@@ -229,6 +236,7 @@ final readonly class SecurityProfile
             $this->reporters,
             $this->tracker,
             $this->correlationIdentity,
+            $this->previewLevel,
         );
     }
 
@@ -249,6 +257,7 @@ final readonly class SecurityProfile
             [...$this->reporters, ...$reporters],
             $this->tracker,
             $this->correlationIdentity,
+            $this->previewLevel,
         );
     }
 
@@ -266,6 +275,36 @@ final readonly class SecurityProfile
             $this->reporters,
             $tracker,
             $identity,
+            $this->previewLevel,
+        );
+    }
+
+    /**
+     * Try a stricter level before you switch to it: its rules and its selection of headers are used for the inspection, so
+     * the reports contain what it finds, and what it would decide as "preview_decision". Requests are blocked by the level
+     * of this profile only, with the findings which this level would have had. The preview uses the added rules, exclusions
+     * and limits of this profile, but not its overrides of the threshold, of blockIncomplete or of the always-block rules.
+     */
+    public function withPreview(SecurityLevel|int|string $level): self
+    {
+        $resolved = $level instanceof SecurityLevel ? $level : SecurityLevel::fromInput($level);
+        if ($resolved->value <= $this->level->value) {
+            throw new \InvalidArgumentException('The preview level must be stricter than the level of the profile.');
+        }
+
+        return new self(
+            $this->level,
+            $this->extraRules,
+            $this->exclusions,
+            $this->reportOnlyRuleIds,
+            $this->limits,
+            $this->thresholdOverride,
+            $this->blockIncompleteOverride,
+            $this->alwaysBlockRuleIds,
+            $this->reporters,
+            $this->tracker,
+            $this->correlationIdentity,
+            $resolved,
         );
     }
 
@@ -274,7 +313,7 @@ final readonly class SecurityProfile
         /** @var non-empty-list<Rule> $rules */
         $rules = [...$this->level->rules(), ...$this->extraRules];
 
-        return IntrusionDetector::fromRules($rules, $this->exclusions, $this->limits);
+        return IntrusionDetector::fromRules($rules, [...$this->exclusions, ...$this->level->exclusions()], $this->limits);
     }
 
     public function buildPolicy(): DecisionPolicy
@@ -287,6 +326,7 @@ final readonly class SecurityProfile
                 blockIncomplete: $this->blockIncompleteOverride ?? $this->level->blockIncomplete(),
                 alwaysBlockRuleIds: $this->alwaysBlockRuleIds ?? $this->level->alwaysBlockRuleIds(),
                 reportOnlyRuleIds: $this->reportOnlyRuleIds,
+                blockFailed: $this->level->blockFailed() || $this->blockIncompleteOverride === true,
             );
         }
 
@@ -299,7 +339,38 @@ final readonly class SecurityProfile
 
     public function buildMonitor(): SecurityMonitor
     {
-        return new SecurityMonitor($this->buildDetector(), $this->buildPolicy(), $this->reporters);
+        if ($this->previewLevel === null) {
+            return new SecurityMonitor($this->buildDetector(), $this->buildPolicy(), $this->reporters);
+        }
+
+        // one inspection for both levels: with the rules of this profile, and with the rules which only the preview
+        // level has (so a rule which was added to this profile is used instead of the one of the preview level)
+        $rules = [...$this->level->rules(), ...$this->extraRules];
+        $ruleIds = \array_map(static fn (Rule $rule): string => $rule->id(), $rules);
+        $previewRuleIds = [];
+        foreach ($this->previewLevel->rules() as $rule) {
+            $previewRuleIds[] = $rule->id();
+            if (!\in_array($rule->id(), $ruleIds, true)) {
+                $rules[] = $rule;
+            }
+        }
+
+        // the rules which only this level has (Observe has more rules than Basic) are report-only for the preview
+        $levelRuleIds = \array_map(static fn (Rule $rule): string => $rule->id(), $this->level->rules());
+        $preview = new self(
+            $this->previewLevel,
+            reportOnlyRuleIds: [...\array_values(\array_diff($levelRuleIds, $previewRuleIds)), ...$this->reportOnlyRuleIds],
+        );
+
+        return new SecurityMonitor(
+            $this->buildDetector(),
+            $this->buildPolicy(),
+            $this->reporters,
+            preview: new SecurityMonitor(
+                IntrusionDetector::fromRules($rules, [...$this->exclusions, ...$this->previewLevel->exclusions()], $this->limits),
+                $preview->buildPolicy(),
+            ),
+        );
     }
 
     /**

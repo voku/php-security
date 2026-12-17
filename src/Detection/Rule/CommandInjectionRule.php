@@ -55,8 +55,11 @@ final class CommandInjectionRule implements Rule
 
     /**
      * Checked before newline-collapsing normalization so \nwhoami / \rcat /etc/passwd cannot hide behind newlines.
+     *
+     * One line break is enough and the blanks are possessive: a repeated group of line breaks needed quadratic time
+     * (JIT stack limit, or minutes without JIT) for a value which only consists of line breaks.
      */
-    private const string NEWLINE_COMMAND_PATTERN = '~(?:\r|\n)+[ \t]*(?:cat[ \t]+\/|bash[ \t]+-i|sh[ \t]+-c|curl[ \t]+https?:|wget[ \t]+https?:|(?:id(?:[ \t]+-[ugna])?|whoami)[ \t]*(?:\r|\n|$))~i';
+    private const string NEWLINE_COMMAND_PATTERN = '~[\r\n][ \t]*+(?:cat[ \t]+\/|bash[ \t]+-i|sh[ \t]+-c|curl[ \t]+https?:|wget[ \t]+https?:|(?:id(?:[ \t]+-[ugna])?|whoami)[ \t]*+(?:\r|\n|$))~i';
 
     #[\Override]
     public function matches(string $value): bool

@@ -28,7 +28,7 @@ final class NullByteGuard
     }
 
     /**
-     * Checks keys and values. Values are never changed.
+     * Checks keys and values, also of nested arrays and stdClass objects. Values are never changed.
      *
      * @param array<array-key, mixed> $values
      *
@@ -48,6 +48,9 @@ final class NullByteGuard
                 self::assertNone($value);
             } elseif (\is_array($value)) {
                 self::assertNoneInArray($value, $maxDepth - 1);
+            } elseif ($value instanceof \stdClass) {
+                // json_decode() without "associative"
+                self::assertNoneInArray(\get_object_vars($value), $maxDepth - 1);
             }
         }
     }

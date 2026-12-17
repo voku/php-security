@@ -68,6 +68,9 @@ final class GuardAndSanitizerTest extends TestCase
         yield 'value' => [['a' => ['b' => "\0"]]];
         yield 'key' => [['a' => ["\0" => 'b']]];
         yield 'too deep' => [[[[['x']]]]];
+        yield 'value in decoded JSON object' => [['user' => \json_decode('{"name": "a\\u0000b"}')]];
+        yield 'key in decoded JSON object' => [[\json_decode('{"user": {"a\\u0000b": 1}}')]];
+        yield 'too deep with objects' => [[\json_decode('{"a": {"b": {"c": 1}}}')]];
     }
 
     #[DataProvider('provideBadHeaderValues')]

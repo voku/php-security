@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace voku\PhpSecurity\Policy;
 
 use voku\PhpSecurity\Detection\InspectionResult;
-use voku\PhpSecurity\Detection\InspectionStatus;
 use voku\PhpSecurity\Detection\Rule\NullByteRule;
 
 /**
@@ -25,7 +24,8 @@ final readonly class Policy implements DecisionPolicy
         private int $threshold,
         private bool $blockIncomplete,
         private array $alwaysBlockRuleIds,
-        array $reportOnlyRuleIds = [],
+        array $reportOnlyRuleIds,
+        private bool $blockFailed,
     ) {
         $map = [];
         foreach ($reportOnlyRuleIds as $ruleId) {
@@ -39,7 +39,7 @@ final readonly class Policy implements DecisionPolicy
      */
     public static function detectOnly(): self
     {
-        return new self(false, \PHP_INT_MAX, false, []);
+        return new self(false, \PHP_INT_MAX, false, [], [], false);
     }
 
     /**
@@ -47,18 +47,21 @@ final readonly class Policy implements DecisionPolicy
      * @param bool         $blockIncomplete    false = padding a request beyond the limits bypasses the detection
      * @param list<string> $alwaysBlockRuleIds
      * @param list<string> $reportOnlyRuleIds  rules that only trigger Decision::Report when testing extensions safely
+     * @param bool|null    $blockFailed        block if a rule could not run (e.g. PCRE limit), unless it is a report-only rule;
+     *                                         null = like $blockIncomplete
      */
     public static function enforce(
         int $threshold = 8,
         bool $blockIncomplete = true,
         array $alwaysBlockRuleIds = [NullByteRule::ID],
         array $reportOnlyRuleIds = [],
+        ?bool $blockFailed = null,
     ): self {
         if ($threshold < 1) {
             throw new \InvalidArgumentException('The threshold must be positive.');
         }
 
-        return new self(true, $threshold, $blockIncomplete, $alwaysBlockRuleIds, $reportOnlyRuleIds);
+        return new self(true, $threshold, $blockIncomplete, $alwaysBlockRuleIds, $reportOnlyRuleIds, $blockFailed ?? $blockIncomplete);
     }
 
     #[\Override]
@@ -90,7 +93,8 @@ final readonly class Policy implements DecisionPolicy
 
         $block = $enforcedScore >= $this->threshold
             || \array_intersect($this->alwaysBlockRuleIds, $enforcedRuleIds) !== []
-            || ($this->blockIncomplete && $result->status() !== InspectionStatus::Complete);
+            || ($this->blockIncomplete && $result->incompleteReasons !== [])
+            || ($this->blockFailed && \array_diff($result->failedRuleIds, \array_keys($this->reportOnlyMap)) !== []);
 
         return $block ? Decision::Block : Decision::Report;
     }

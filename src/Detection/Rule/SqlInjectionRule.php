@@ -122,8 +122,9 @@ final class SqlInjectionRule implements Rule
      * @var list<string>
      */
     public const array COMMENT_INJECTION_PATTERNS = [
-        '/[\'"]\s*+\)*+\s*+;?\s*+(?:--|#)[\s-]*$/Dm',
-        '/(?:^|[\s(])[\'"]\s*+(?:or|and|xor)\b[^\r\n;]{1,120}(?:--|#)[\s-]*$/Dim',
+        // possessive tail without "\n": the same matches as "[\s-]*$", but nothing to backtrack into
+        '/[\'"]\s*+\)*+\s*+;?\s*+(?:--|#)(?:[^\S\n]|-)*+$/Dm',
+        '/(?:^|[\s(])[\'"]\s*+(?:or|and|xor)\b[^\r\n;]{1,120}(?:--|#)(?:[^\S\n]|-)*+$/Dim',
     ];
 
     /**
@@ -234,6 +235,9 @@ final class SqlInjectionRule implements Rule
         // "possessive" body: linear even for many unterminated comment starts
         $value = Pattern::replace('~/\*(?:[^*]|\*(?!/))*+(?:\*/|$)~', ' ', $value);
         $value = \str_replace('*/', ' ', $value);
+        // a comment start keeps one blank of the dashes and blanks behind it ("-- - --" => "-- ", "-----" => "--- "),
+        // otherwise every "--" in such a run is tried and padding with dashes makes the comment patterns fail
+        $value = Pattern::replace('/(--(?>-?))[\s-]++/', '$1 ', $value);
 
         return Pattern::replace('/\s+/', ' ', $value);
     }
