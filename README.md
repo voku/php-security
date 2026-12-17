@@ -25,7 +25,8 @@ composer require voku/php-security
 - **Bring your own tools.** Send reports to PSR-3 loggers, PSR-14 listeners, JSON Lines or your own reporter. Integrate with
   PSR-15 middleware or use the components directly.
 - **Build on focused components.** Use guards for NUL bytes, headers and paths, XSS sanitization powered by
-  [voku/anti-xss](https://github.com/voku/anti-xss), trusted-proxy client IP resolution, and optional response headers.
+  [voku/anti-xss](https://github.com/voku/anti-xss), trusted-proxy client IP resolution, upload checks with ClamAV,
+  CSRF tokens, session handling, and optional response headers.
 - **Extend deliberately.** Add your own rules, try them in report-only mode and define the decisions that fit your application.
 
 Installing a package does not automatically protect requests: connect it to your application and configure a reporter to
