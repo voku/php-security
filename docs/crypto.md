@@ -41,8 +41,8 @@ something stable, such as table, column and primary key. Every failure throws `D
 The message tells a malformed value from one that cannot be decrypted, but not whether the key, the context or the tag
 is wrong. Do not show it to clients.
 
-The stored value is ASCII: `psec1.`, then unpadded Base64url of the key ID, a random 24-byte nonce and the ciphertext
-with its 16-byte tag. The prefix, the key ID and the context are authenticated. Only the canonical encoding is
+The stored value is ASCII: `psec1.`, then unpadded Base64url of the key ID length (one byte), the key ID, a random 24-byte
+nonce and the ciphertext with its 16-byte tag. The prefix, the key ID with its length and the context are authenticated. Only the canonical encoding is
 accepted, so each value has exactly one stored form. Size: `6 + ceil((41 + key ID length +
 plaintext length) * 4 / 3)` characters, about 70 characters plus 4/3 of the plaintext for a 7-character key ID.
 
@@ -51,6 +51,7 @@ plaintext length) * 4 / 3)` characters, about 70 characters plus 4/3 of the plai
 ```php
 use voku\PhpSecurity\Crypto\DecryptionFailed;
 use voku\PhpSecurity\Crypto\MigratingDecrypter;
+use voku\PhpSecurity\Crypto\RsaPadding; // only for PKCS#1 v1.5 values, see below
 use voku\PhpSecurity\Crypto\RsaPrivateKeyDecryptor;
 
 $reader = new MigratingDecrypter(
@@ -83,9 +84,12 @@ For other legacy schemes, such as `openssl_seal()`, implement `LegacyDecryptor`.
 
 Then, in order:
 
-1. Make the column large enough for the new format (see the size above) and deploy the reader. Write only with
-   `SymmetricEncrypter`.
-2. Re-encrypt existing values in a batch job:
+1. Make the column large enough for the new format (see the size above) and deploy `MigratingDecrypter` to every
+   instance, including workers and cron jobs. Keep writing the old format: an instance without the new reader cannot
+   read `psec1.` values.
+2. When every instance has the reader, write only with `SymmetricEncrypter`. From here on, do not roll back to a version
+   without the reader.
+3. When no instance writes the old format anymore, re-encrypt existing values in a batch job:
 
    ```php
    $failedIds = [];
@@ -103,16 +107,16 @@ Then, in order:
    ```
 
    The `WHERE` on the old value avoids overwriting a concurrent update. Report the failed IDs, never the values, and
-   resolve each one: a rejected value stays as it is and blocks step 4.
+   resolve each one: a rejected value stays as it is and blocks step 5.
 
    **The batch makes legacy values look authentic.** A value forged with the public key, or copied from another row, is
    encrypted under the context of the row where it is found; afterwards nothing shows that it was not genuine. First
    make sure that only the application can write the column, and compare values with another source where you have one.
-3. Check that no legacy value is left, e.g. `WHERE iban NOT LIKE 'psec1.%'`, and that the legacy-read counter stays at
-   zero.
-4. Replace `MigratingDecrypter` with `SymmetricEncrypter`, then retire the RSA private key.
+4. Check that no legacy value is left, e.g. `WHERE iban NOT LIKE 'psec1.%'`, and that the legacy-read counter no longer
+   increases. The batch itself increases it, so compare from after the batch over a period that covers rare jobs.
+5. Replace `MigratingDecrypter` with `SymmetricEncrypter`, then retire the RSA private key.
 
-Do not leave step 4 open. While the legacy reader is active, anyone with the RSA public key can create a value it
+Do not leave step 5 open. While the legacy reader is active, anyone with the RSA public key can create a value it
 accepts, and legacy values are not bound to a context.
 
 Re-encrypting your data does not protect copies an attacker already holds. Rotate secrets stored under the old scheme
@@ -120,13 +124,20 @@ if their exposure still matters.
 
 ## Rotate keys
 
-Put the new key first and keep the old one until every value is re-encrypted:
+The first key of the `Keyring` writes, all keys read. An instance that does not know a key cannot read values written with
+it, so rotate in separate deployments:
 
 ```php
+// 1. every instance can read the new key, but still writes with the old one
+$encrypter = new SymmetricEncrypter(new Keyring($key2026, $key2027));
+
+// 2. only when step 1 runs everywhere: write with the new key
 $encrypter = new SymmetricEncrypter(new Keyring($key2027, $key2026));
 
 $encrypter->needsReencryption($stored); // true for values with key "2026-12"
 ```
+
+Then re-encrypt the existing values, and remove the old key only when no value uses it anymore.
 
 `MigratingDecrypter::reencrypt()` handles old keys and legacy values in the same batch job.
 

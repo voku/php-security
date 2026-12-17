@@ -60,10 +60,14 @@ final readonly class CryptoScanner
 
         $candidates = [];
         $filesScanned = 0;
-        foreach ($this->files($root) as $relative => $absolute) {
+        foreach ($this->files($root) as [$relative, $absolute]) {
             $testOrExample = \preg_match(self::TEST_PATH, $relative) === 1;
             $name = \basename($relative);
 
+            if ($absolute === null) {
+                $candidates[] = self::notExamined($relative, null, $name, 'Not examined: the file or directory is not accessible. Check its permissions', $testOrExample);
+                continue;
+            }
             if (\preg_match(self::SECRET_FILE, $relative) === 1) {
                 $candidates[] = new CryptoCandidate($relative, null, 'secret-file', 'unknown', $name, 'Not opened: usually holds secrets. Check by hand whether it holds keys or algorithm settings', $testOrExample);
                 continue;
@@ -82,7 +86,7 @@ final readonly class CryptoScanner
                 $candidates[] = self::notExamined($relative, null, $name, 'Not examined: the file is larger than the limit or its size is unknown. Search it by hand or raise maxFileBytes', $testOrExample);
                 continue;
             }
-            $content = \file_get_contents($absolute);
+            $content = \is_readable($absolute) ? \file_get_contents($absolute) : false;
             if ($content === false || \str_contains(\substr($content, 0, 8192), "\0")) {
                 $candidates[] = self::notExamined($relative, null, $name, 'Not examined: the file cannot be read or holds binary content', $testOrExample);
                 continue;
@@ -103,40 +107,47 @@ final readonly class CryptoScanner
     }
 
     /**
-     * @return \Generator<string, string> relative path => absolute path, sorted for stable output
+     * @return list<array{string, string|null}> relative path and absolute path, or null if the entry is not accessible;
+     *                                          sorted for stable output
      */
-    private function files(string $root): \Generator
+    private function files(string $root): array
     {
-        $includeVendor = $this->includeVendor;
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveCallbackFilterIterator(
-                new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::CURRENT_AS_FILEINFO),
-                static function (\SplFileInfo $file) use ($includeVendor): bool {
-                    if ($file->isLink()) {
-                        return false;
-                    }
-                    if ($file->isDir()) {
-                        $name = $file->getFilename();
-
-                        return !\in_array($name, self::IGNORED_DIRECTORIES, true) && ($includeVendor || $name !== 'vendor');
-                    }
-
-                    return $file->isFile();
-                },
-            ),
-        );
-
         $files = [];
-        foreach ($iterator as $file) {
-            if (!$file instanceof \SplFileInfo) {
+        $pending = [''];
+        while ($pending !== []) {
+            $directory = \array_pop($pending);
+            $entries = @\scandir($root . '/' . $directory);
+            if ($entries === false) {
+                if ($directory === '') {
+                    throw new \InvalidArgumentException('The directory cannot be read.');
+                }
+                $files[] = [\rtrim($directory, '/'), null];
                 continue;
             }
-            $absolute = $file->getPathname();
-            $files[\str_replace('\\', '/', \substr($absolute, \strlen($root) + 1))] = $absolute;
-        }
-        \ksort($files, \SORT_STRING);
 
-        yield from $files;
+            foreach ($entries as $name) {
+                if ($name === '.' || $name === '..') {
+                    continue;
+                }
+                $relative = $directory . $name;
+                $absolute = $root . '/' . $relative;
+                if (@\lstat($absolute) === false) {
+                    // the directory can be listed but not entered
+                    $files[] = [$relative, null];
+                } elseif (\is_link($absolute)) {
+                    continue;
+                } elseif (\is_dir($absolute)) {
+                    if (!\in_array($name, self::IGNORED_DIRECTORIES, true) && ($this->includeVendor || $name !== 'vendor')) {
+                        $pending[] = $relative . '/';
+                    }
+                } elseif (\is_file($absolute)) {
+                    $files[] = [$relative, $absolute];
+                }
+            }
+        }
+        \usort($files, static fn (array $a, array $b): int => \strcmp($a[0], $b[0]));
+
+        return $files;
     }
 
     /**
@@ -153,23 +164,11 @@ final readonly class CryptoScanner
             return [self::notExamined($file, null, \basename($file), 'Not examined: the file cannot be split into lines', $testOrExample)];
         }
         foreach ($lines as $index => $line) {
-            if ($inPrivateKey) {
-                if (\preg_match(self::PRIVATE_KEY_END, $line) === 1) {
-                    $inPrivateKey = false;
-                    continue;
-                }
-                if (\preg_match(self::PRIVATE_KEY_BODY, $line) === 1) {
-                    continue;
-                }
-                // the marker was only mentioned, e.g. in a comment, or the block has no end: do not hide the code after it
-                $inPrivateKey = false;
-            }
-            if (\preg_match(self::PRIVATE_KEY_BEGIN, $line) === 1) {
+            [$source, $keyBegins, $inPrivateKey] = self::withoutPrivateKey($line, $inPrivateKey);
+            if ($keyBegins) {
                 $candidates[] = new CryptoCandidate($file, $index + 1, 'private-key-block', 'unknown', '[private key block]', 'A private key in a file: do not copy it; tell a person', $testOrExample);
-                $inPrivateKey = \preg_match(self::PRIVATE_KEY_END, $line) !== 1;
-                continue;
             }
-            if (\strlen($line) > self::MAX_LINE_BYTES) {
+            if (\strlen($source) > self::MAX_LINE_BYTES) {
                 $candidates[] = self::notExamined($file, $index + 1, '[long line]', 'Not examined: the line is too long. Search it by hand', $testOrExample);
                 continue;
             }
@@ -179,7 +178,7 @@ final readonly class CryptoScanner
                 if ($count > $this->maxPerPattern) {
                     continue;
                 }
-                if (\preg_match($pattern['regex'], $line, $match) === 1) {
+                if (\preg_match($pattern['regex'], $source, $match) === 1) {
                     $counts[$pattern['id']] = $count + 1;
                     if ($count === $this->maxPerPattern) {
                         $candidates[] = self::notExamined($file, $index + 1, '[more: ' . $pattern['id'] . ']', 'Not listed: more matches of this pattern from this line on. Search the rest of the file by hand or raise maxPerPattern', $testOrExample);
@@ -191,6 +190,42 @@ final readonly class CryptoScanner
         }
 
         return $candidates;
+    }
+
+    /**
+     * Removes private key text from a line and keeps the source around it.
+     *
+     * @return array{string, bool, bool} source outside the key, whether a key begins here, whether it goes on after the line
+     */
+    private static function withoutPrivateKey(string $line, bool $inPrivateKey): array
+    {
+        $source = '';
+        if ($inPrivateKey) {
+            if (\preg_match(self::PRIVATE_KEY_END, $line, $end, \PREG_OFFSET_CAPTURE) === 1) {
+                $before = \substr($line, 0, $end[0][1]);
+                $source = \preg_match(self::PRIVATE_KEY_BODY, $before) === 1 ? '' : $before . ' ';
+                $line = \substr($line, $end[0][1] + \strlen($end[0][0]));
+            } elseif (\preg_match(self::PRIVATE_KEY_BODY, $line) === 1) {
+                return ['', false, true];
+            }
+            // otherwise the marker was only mentioned, e.g. in a comment, or the block has no end: do not hide the code
+        }
+
+        $begins = false;
+        while (\preg_match(self::PRIVATE_KEY_BEGIN, $line, $begin, \PREG_OFFSET_CAPTURE) === 1) {
+            $begins = true;
+            $source .= \substr($line, 0, $begin[0][1]) . ' ';
+            $line = \substr($line, $begin[0][1] + \strlen($begin[0][0]));
+            if (\preg_match(self::PRIVATE_KEY_END, $line, $end, \PREG_OFFSET_CAPTURE) !== 1) {
+                return [$source . (\preg_match(self::PRIVATE_KEY_BODY, $line) === 1 ? '' : $line), true, true];
+            }
+            $between = \substr($line, 0, $end[0][1]);
+            // key text holds no parenthesis: this is code between two mentioned markers
+            $source .= \str_contains($between, '(') ? $between . ' ' : '';
+            $line = \substr($line, $end[0][1] + \strlen($end[0][0]));
+        }
+
+        return [$source . $line, $begins, false];
     }
 
     private static function notExamined(string $file, ?int $line, string $term, string $hint, bool $testOrExample): CryptoCandidate

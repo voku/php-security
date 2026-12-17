@@ -28,12 +28,12 @@ The audit is read-only. Changes come afterwards, one reviewed step at a time.
 ## Step 1: First pass
 
 Run the scanner from `voku/php-security`. It lists places to read, never findings. Keep the script and its output
-outside the repository, in a private directory:
+outside the repository, in a private directory. Install the scanner there too (`composer require voku/php-security`) and
+never load the project's own autoloader: Composer runs its `autoload.files`, so that would execute the project's code.
 
 ```php
 <?php // run with: php /path/to/audit/scan.php /path/to/project > /path/to/audit/candidates.json
-// the autoloader of any project that has voku/php-security installed
-require $argv[1] . '/vendor/autoload.php';
+require __DIR__ . '/vendor/autoload.php'; // the audit directory, not the project
 
 $result = (new \voku\PhpSecurity\Crypto\Inventory\CryptoScanner())->scan($argv[1]);
 echo json_encode($result->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), PHP_EOL;
@@ -42,12 +42,12 @@ echo json_encode($result->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)
 Each candidate has a file, line, pattern, the matched term only, a hint and `test_or_example`. Files with
 common secret or key names appear by name (`secret-file`, `key-file`) and are not opened. Other names are not
 recognised: a file such as `parameters.yml` or `wp-config.php` is read, although only matched terms are reported. If the
-project keeps secrets in such files and they must not be read at all, scan a copy without them. `crypto-library` candidates come from `composer.json`
-and `composer.lock`. `vendor/` is skipped; pass `new CryptoScanner(includeVendor: true)` only to follow a library's
-default.
+project keeps secrets in such files and they must not be read at all, scan a copy without them. `crypto-library`
+candidates come from `composer.json` and `composer.lock`. `vendor/` is skipped; pass
+`new CryptoScanner(includeVendor: true)` only to follow a library's default.
 
-**Close the gaps.** Each `not-examined` candidate is a file, line or rest of a file that the scanner skipped (too large,
-too long, binary, invalid JSON, or more matches than the limit). Search it for the same terms without printing whole
+**Close the gaps.** Each `not-examined` candidate is a directory, file, line or rest of a file that the scanner skipped (not
+accessible, too large, too long, binary, invalid JSON, or more matches than the limit). Search it for the same terms without printing whole
 lines, raise the limits (`maxFileBytes`, `maxPerPattern`), or list it as not covered in the result. Symlinks and other
 file types are not listed at all.
 

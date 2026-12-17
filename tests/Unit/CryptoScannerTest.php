@@ -265,6 +265,59 @@ final class CryptoScannerTest extends TestCase
         self::assertSame(['private-key-block'], self::patternsIn($result, 'encrypted.yaml'));
     }
 
+    public function testSourceNextToPrivateKeyMarkersIsScanned(): void
+    {
+        $result = $this->scan([
+            'inline.php' => "<?php\n\$key = \"-----BEGIN PRIVATE KEY-----\\nMIIE/RS256/x==\\n-----END PRIVATE KEY-----\"; openssl_sign(\$d, \$s, \$key);\n",
+            'before.php' => "<?php\nopenssl_sign(\$d, \$s, '-----BEGIN PRIVATE KEY-----\nMIIE/RS256/x==\n-----END PRIVATE KEY-----');\n",
+            'end.php' => "<?php\n\$key = '-----BEGIN PRIVATE KEY-----\nMIIE/RS256/x==\n-----END PRIVATE KEY-----'; openssl_sign(\$d, \$s, \$key);\n",
+            'check.php' => "<?php\nif (str_contains(\$k, '-----BEGIN PRIVATE KEY-----')) { openssl_sign(\$d, \$s, \$k); }\n",
+            'both.php' => "<?php\n\$ok = str_contains(\$k, '-----BEGIN PRIVATE KEY-----') && openssl_sign(\$d, \$s, \$k) && str_contains(\$k, '-----END PRIVATE KEY-----');\n",
+        ]);
+
+        foreach (['inline.php' => 2, 'before.php' => 2, 'end.php' => 4, 'check.php' => 2, 'both.php' => 2] as $file => $line) {
+            self::assertSame(['private-key-block', 'crypto-api'], self::patternsIn($result, $file), $file);
+            self::assertSame($line, $result->inFile($file)[1]->line, $file);
+        }
+        self::assertStringNotContainsString('MIIE', \json_encode($result->toArray(), \JSON_THROW_ON_ERROR));
+    }
+
+    public function testInaccessibleEntriesAreReportedAndTheScanContinues(): void
+    {
+        $code = "<?php openssl_sign(\$d, \$s, \$k);\n";
+        $root = $this->tree(['a/closed/x.php' => $code, 'a/listed/x.php' => $code, 'a/file.php' => $code, 'z.php' => $code]);
+        $modes = ['a/closed' => 0o000, 'a/listed' => 0o400, 'a/file.php' => 0o000];
+        foreach ($modes as $path => $mode) {
+            \chmod($root . '/' . $path, $mode);
+        }
+
+        try {
+            if (\is_readable($root . '/a/closed')) {
+                self::markTestSkipped('Permissions are not enforced for this user.');
+            }
+            $result = (new CryptoScanner())->scan($root);
+        } finally {
+            foreach (\array_keys($modes) as $path) {
+                \chmod($root . '/' . $path, 0o700);
+            }
+        }
+
+        self::assertSame(
+            ['a/closed', 'a/file.php', 'a/listed/x.php'],
+            \array_map(static fn (CryptoCandidate $c): string => $c->file, $result->byPattern('not-examined')),
+        );
+        self::assertSame(['crypto-api'], self::patternsIn($result, 'z.php'));
+        self::assertSame(1, $result->filesScanned);
+    }
+
+    public function testNumericFileNamesAreAccepted(): void
+    {
+        $root = $this->tree(['a.php' => "<?php\n"]);
+        \file_put_contents($root . '/123', 'RSA');
+
+        self::assertSame([], (new CryptoScanner())->scan($root)->candidates);
+    }
+
     public function testSecretDataFilesAreRecognizedByCommonNames(): void
     {
         $secret = ['credentials', 'credentials.ini', 'config/db-credentials.yml', 'config/secrets.prod.yaml', 'app_secret.toml', 'passwords.xml', 'service-account-prod.json', '.my.cnf'];

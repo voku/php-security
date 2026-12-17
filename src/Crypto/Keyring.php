@@ -6,6 +6,7 @@ namespace voku\PhpSecurity\Crypto;
 
 /**
  * One active key for writing, plus previous keys that are still accepted for reading during a rotation.
+ * Deploy a new key as a previous key everywhere before making it active, or other instances cannot read new values.
  * Remove a previous key only after no stored value uses it anymore.
  */
 final readonly class Keyring

@@ -15,6 +15,7 @@ This is migration guidance, not a cryptographic review. It does not replace one.
 Find every use of asymmetric encryption in this PHP codebase and classify it.
 Search: openssl_public_encrypt, openssl_private_decrypt, openssl_private_encrypt,
 openssl_public_decrypt, openssl_seal, openssl_open, openssl_pkcs7_encrypt,
+openssl_pkcs7_decrypt, openssl_cms_encrypt, openssl_cms_decrypt,
 sodium_crypto_box*, sodium_crypto_box_seal*, phpseclib RSA/EC classes,
 defuse/php-encryption KeyProtectedByPassword, plus any vendor/ wrapper we call.
 Exclude vendor/ code itself, but list which of our files call into it.
@@ -39,6 +40,8 @@ Output a table, then group sites into:
  B) different parties, envelope encryption (RSA wraps a symmetric key)
  C) different parties, RSA encrypts data directly
  D) actually a signature
+ E) different parties, public-key encryption without RSA (sodium_crypto_box*,
+    sealed boxes, ECDH/ECIES)
 Do not change any code.
 ```
 
@@ -68,15 +71,21 @@ reader turns out to be the same application after all, it is group A.
 **D: actually a signature.** Treat it as a signature migration (Ed25519 now, ML-DSA once your libraries support it),
 not as an encryption migration.
 
+**E: different parties, public-key encryption without RSA.** Sealed boxes, `sodium_crypto_box()` and ECDH-based schemes
+use elliptic curves, which quantum computers break as well. The target is the design of B. There is no drop-in
+post-quantum sealed box in PHP: use a maintained library or format, or wait for one, but do not build it yourself. Existing
+payloads need a one-time decrypt and re-encrypt by the party that holds the private key. `sodium_crypto_box()` also
+authenticates the sender, which a KEM alone does not: plan a replacement for that too.
+
 **Findings for item 5 come first.** PKCS#1 v1.5 encryption padding is exposed to padding-oracle attacks today, with no
 quantum computer involved.
 
-## Migration steps for A to C
+## Migration steps for A, B, C and E
 
 1. Store a format version and key ID with each ciphertext and authenticate them as part of it.
 2. Make column sizes, headers and payload limits large enough first. An X-Wing encapsulation alone adds about 1.1 KB.
-3. Read both the old and the new format; write only the new one.
+3. Deploy readers for both the old and the new format everywhere first. Only then write the new format.
 4. Migrate or re-wrap existing records in a background job and check that none are left.
-5. Remove the old read path and retire the RSA private key.
+5. Remove the old read path and retire the old private key.
 6. Re-encrypting your copy does not protect copies an attacker already holds. Rotate secrets that were stored under
    the old scheme if their exposure would still matter.
