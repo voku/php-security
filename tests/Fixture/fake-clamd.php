@@ -6,7 +6,14 @@ declare(strict_types=1);
  * Speaks the INSTREAM protocol of clamd for one connection: php fake-clamd.php SOCKET MODE
  */
 
-[, $socketPath, $mode] = $argv;
+// not $argv: it is undefined without "register_argc_argv"
+$arguments = $_SERVER['argv'] ?? null;
+$socketPath = \is_array($arguments) ? $arguments[1] ?? null : null;
+$mode = \is_array($arguments) ? $arguments[2] ?? null : null;
+if (!\is_string($socketPath) || !\is_string($mode)) {
+    exit(1);
+}
+
 $server = \stream_socket_server('unix://' . $socketPath);
 if ($server === false) {
     exit(1);
