@@ -36,3 +36,5 @@
 - `SecurityProfile::withPreview()` records what a stricter level would decide (`preview_decision` in the report) without
   enforcing it
 - `php-security level:advise --reports=FILE [--level=LEVEL]` counts what each level would block of recorded reports
+- Requires `voku/anti-xss` ^4.2 (with `voku/portable-utf8` ^7.0 and `voku/portable-ascii` ^3.0), which closes several
+  XSS-filter bypasses; a quoted `href` / `src` that contains XSS is now emptied by `XssSanitizer`
