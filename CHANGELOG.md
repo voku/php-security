@@ -12,6 +12,11 @@
   common log formats: raw query strings, header/YAML/INI lines, JSON-escaped text, var_dump/var_export/serialize dumps,
   connection strings and URL or CLI credentials
 - Trusted-proxy aware client IP resolver
+- `ClamAvScanner` scans files with a ClamAV daemon; every answer besides an explicit "OK" throws `ScanFailed`, so a file
+  which could not be scanned is never reported as clean
+- `UploadValidator` checks an entry of `$_FILES`: real size and media type, matching extension, filename and virus scan
+- `FileResponseHeaders` for downloads (RFC 6266 filename) and for sandboxed inline documents
+- `SessionLifecycle` (new session ID, complete logout) and `SessionCsrfToken`
 - Optional Fail2ban integration with config generator and server check
 - Security audit: the command, SQL and template rules and `DataMasker` need linear time for padded input (long runs of
   line breaks, dashes, `{{` or opened blocks); before, such padding disabled a rule (PCRE limit) or needed seconds
