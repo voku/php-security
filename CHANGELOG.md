@@ -18,6 +18,15 @@
 - `FileResponseHeaders` for downloads (RFC 6266 filename) and for sandboxed inline documents
 - `SessionLifecycle` (new session ID, complete logout) and `SessionCsrfToken`
 - Optional Fail2ban integration with config generator and server check
+- `SymmetricEncrypter` with `Keyring` and context binding, plus `MigratingDecrypter` and `RsaPrivateKeyDecryptor` to
+  move values written with `openssl_public_encrypt()` to it; the optional `plaintextCheck` can reject PKCS#1 v1.5
+  values that OpenSSL "decrypts" to random bytes, but does not prove that a value is genuine; tested against Project
+  Wycheproof vectors
+- `CryptoScanner`: first-pass inventory of public-key cryptography in PHP code and Composer files, reporting matched
+  terms only, not opening files with common secret or key names, and listing skipped content as `not-examined`
+- `php-post-quantum` agent skill: inventory, classification, ranking and safe migration for PHP applications, adapted
+  from Factory AI's migrate-post-quantum (see NOTICE.md)
+- Agent prompt and migration guide for inventorying asymmetric encryption (`openssl_public_encrypt()` and similar)
 - Security audit: the command, SQL and template rules and `DataMasker` need linear time for padded input (long runs of
   line breaks, dashes, `{{` or opened blocks); before, such padding disabled a rule (PCRE limit) or needed seconds
 - `DataMasker` masks a block without an end (CDATA section, JSON object or array, var_dump/print_r/var_export block,
