@@ -7,3 +7,4 @@
 /.gitignore export-ignore
 /phpstan.neon.dist export-ignore
 /phpunit.xml export-ignore
+/renovate.json export-ignore
