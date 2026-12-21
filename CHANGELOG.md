@@ -5,7 +5,7 @@
 First release. Early development: APIs may change, and there was no independent security review.
 
 **Requirements:** PHP 8.3 or newer and `voku/anti-xss` ^4.2 (with `voku/portable-utf8` ^7.0 and `voku/portable-ascii` ^3.0).
-Laravel 11 to 13 requires `voku/portable-ascii` ^2.0, so Composer cannot install this package in a Laravel project yet.
+Laravel (up to and including 13) requires `voku/portable-ascii` ^2.0, so Composer cannot install this package in a Laravel project yet.
 
 ### Detection
 

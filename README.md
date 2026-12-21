@@ -12,8 +12,8 @@ It works with custom PHP applications and provides building blocks for ecosystem
 composer require voku/php-security
 ```
 
-Needs PHP 8.3 or newer. Laravel 11 to 13 cannot install it yet: Laravel requires `voku/portable-ascii` ^2.0, this package
-needs ^3.0.
+Needs PHP 8.3 or newer. Laravel projects (up to and including Laravel 13) cannot install it yet: Laravel requires
+`voku/portable-ascii` ^2.0, this package needs ^3.0.
 
 ## Security that grows with your application
 
