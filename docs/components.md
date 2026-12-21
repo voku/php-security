@@ -16,7 +16,8 @@ The components can be used independently or together. They do not automatically 
 - **Uploads:** `UploadValidator` checks size, media type, extension and name of one `$_FILES` entry and can use a
   `VirusScanner`. See [Uploads and downloads](#uploads-and-downloads).
 - **Downloads:** `FileResponseHeaders` builds the headers for untrusted files, as attachment or as sandboxed document.
-- **Session:** `SessionLifecycle::regenerate()` after a login or role change, `SessionLifecycle::destroy()` for the logout.
+- **Session:** `SessionLifecycle::regenerate()` after a login or role change, `SessionLifecycle::destroy()` for the logout
+  (both need an active session and throw otherwise).
   `SessionCsrfToken` keeps one token per session; call `rotate()` together with `regenerate()`.
 - **Correlation:** `AnomalyTracker` and `CorrelatingPolicy` can track repeated events using configured storage and identity.
   Consider shared addresses, storage lifecycle and availability before enabling correlation-based blocking.

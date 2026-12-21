@@ -26,15 +26,19 @@ final class SessionLifecycle
     /**
      * Removes the data and the cookie of the current session, e.g. for the logout (CWE-613).
      *
+     * The session has to be active: after session_write_close(), "read_and_close" or without session_start() PHP cannot
+     * remove it from its storage, and the user would still be logged in.
+     *
+     * @throws \LogicException   if there is no active session
      * @throws \RuntimeException if the session still exists in its storage
      */
     public static function destroy(): void
     {
-        $_SESSION = [];
         if (\session_status() !== \PHP_SESSION_ACTIVE) {
-            return;
+            throw new \LogicException('There is no active session.');
         }
 
+        $_SESSION = [];
         $name = \session_name();
         if ($name !== false && !\headers_sent()) {
             $cookie = \session_get_cookie_params();

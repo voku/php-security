@@ -65,9 +65,13 @@ final readonly class ClamAvScanner implements VirusScanner
             $deadline = $this->deadline();
             $socket = $this->connect($deadline);
             try {
-                $this->sendFile($socket, $file, $deadline);
+                $complete = $this->sendFile($socket, $file, $deadline);
+                $result = self::parse($this->readResponse($socket, $deadline));
+                if (!$complete && !$result->isInfected()) {
+                    throw new ScanFailed('The virus scanner did not read the complete file.');
+                }
 
-                return self::parse($this->readResponse($socket, $deadline));
+                return $result;
             } finally {
                 \fclose($socket);
             }
@@ -80,12 +84,14 @@ final readonly class ClamAvScanner implements VirusScanner
      * @param resource $socket
      * @param resource $file
      *
+     * @return bool false if the other side closed the connection before the end of the file
+     *
      * @throws ScanFailed
      */
-    private function sendFile($socket, $file, float $deadline): void
+    private function sendFile($socket, $file, float $deadline): bool
     {
         if (!$this->write($socket, "zINSTREAM\0", $deadline)) {
-            return;
+            return false;
         }
 
         while (!\feof($file)) {
@@ -95,11 +101,11 @@ final readonly class ClamAvScanner implements VirusScanner
             }
             if ($chunk !== '' && !$this->write($socket, \pack('N', \strlen($chunk)) . $chunk, $deadline)) {
                 // clamd closed the connection, e.g. above "StreamMaxLength": its response has the reason
-                return;
+                return false;
             }
         }
 
-        $this->write($socket, \pack('N', 0), $deadline);
+        return $this->write($socket, \pack('N', 0), $deadline);
     }
 
     /**

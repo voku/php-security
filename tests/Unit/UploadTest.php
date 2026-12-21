@@ -85,6 +85,12 @@ final class UploadTest extends TestCase
         $this->scanner('limit', 5.0)->scanFile($this->file(\str_repeat('x', 5_000_000)));
     }
 
+    public function testClamAvScannerDoesNotTrustAnOkBeforeTheEndOfTheFile(): void
+    {
+        $this->expectException(ScanFailed::class);
+        $this->scanner('early-ok', 5.0)->scanFile($this->file(\str_repeat('x', 5_000_000)));
+    }
+
     public function testClamAvScannerWithoutDaemonOrFile(): void
     {
         $scanner = new ClamAvScanner('unix://' . $this->directory . '/missing.sock');

@@ -100,8 +100,15 @@ final class SessionTest extends TestCase
         self::assertSame([], $_SESSION);
         self::assertNotSame(\PHP_SESSION_ACTIVE, \session_status());
         self::assertFileDoesNotExist($this->directory . '/sess_' . $id);
+    }
 
-        // without a session there is nothing to do
+    public function testDestroyNeedsASession(): void
+    {
+        $_SESSION['user'] = 1;
+        \session_write_close();
+
+        // the session is still in its storage: the logout must not look successful
+        $this->expectException(\LogicException::class);
         SessionLifecycle::destroy();
     }
 }
