@@ -21,6 +21,12 @@ Laravel (up to and including 13) requires `voku/portable-ascii` ^2.0, so Compose
   enforcing it, and `php-security level:advise --reports=FILE [--level=LEVEL]` counts what each level would block of
   recorded reports
 - Field names, uploaded file names and the media type which the client sent for an upload are inspected too
+- Password fields (`password`, `new_password`, ...) are excluded from the heuristic rules only at the top level of the
+  body, because the client chooses the keys of a list (`ids[password]`). Exclude a nested password of your own form with
+  `Exclusion::field('user.password', ...)`
+- `RequestInput::fromPsr7()` reports a body which was not parsed as incomplete, also if the PSR-7 library returns an empty
+  array for it (e.g. Guzzle and Laminas for JSON). A request without a body is not incomplete, also if the library does not
+  know the size of the body (e.g. Laminas, Nyholm and Slim)
 - Framework-specific exclusions, and optional correlation of repeated events with bounded storages
 - PSR-15 middleware
 
