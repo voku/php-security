@@ -16,7 +16,7 @@
   which could not be scanned is never reported as clean
 - `UploadValidator` checks an entry of `$_FILES`: real size and media type, matching extension, filename and virus scan
 - `FileResponseHeaders` for downloads (RFC 6266 filename) and for sandboxed inline documents
-- `SessionLifecycle` (new session ID, complete logout) and `SessionCsrfToken`
+- `SessionLifecycle` (new session ID, complete logout; both throw without an active session) and `SessionCsrfToken`
 - Optional Fail2ban integration with config generator and server check
 - `SymmetricEncrypter` with `Keyring` and context binding, plus `MigratingDecrypter` and `RsaPrivateKeyDecryptor` to
   move values written with `openssl_public_encrypt()` to it; the optional `plaintextCheck` can reject PKCS#1 v1.5

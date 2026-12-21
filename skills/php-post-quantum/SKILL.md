@@ -36,7 +36,8 @@ never load the project's own autoloader: Composer runs its `autoload.files`, so 
 require __DIR__ . '/vendor/autoload.php'; // the audit directory, not the project
 
 $result = (new \voku\PhpSecurity\Crypto\Inventory\CryptoScanner())->scan($argv[1]);
-echo json_encode($result->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), PHP_EOL;
+// file names can be invalid UTF-8: without these flags the output would be empty
+echo json_encode($result->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR), PHP_EOL;
 ```
 
 Each candidate has a file, line, pattern, the matched term only, a hint and `test_or_example`. Files with

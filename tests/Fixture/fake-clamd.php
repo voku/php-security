@@ -43,8 +43,8 @@ if ($command !== 'zINSTREAM') {
     \fwrite($connection, "UNKNOWN COMMAND\0");
     exit(0);
 }
-if ($mode === 'limit') {
-    \fwrite($connection, "INSTREAM size limit exceeded. ERROR\0");
+if ($mode === 'limit' || $mode === 'early-ok') {
+    \fwrite($connection, $mode === 'limit' ? "INSTREAM size limit exceeded. ERROR\0" : "stream: OK\0");
     \stream_socket_shutdown($connection, \STREAM_SHUT_WR);
     \usleep(50_000);
     exit(0);
