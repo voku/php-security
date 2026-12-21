@@ -231,6 +231,8 @@ final readonly class DataMasker
             $maskedValue = \preg_quote($this->mask, '#') . '(?![^;&\s"<>\#\\\\])';
             // Shell-style single-quoted value, incl. the '\'' idiom and PHP-style \' escapes.
             $shellSq = '\'(?:[^\'\\\\]++|\\\\[\s\S])*+\'(?:\\\\\'\'(?:[^\'\\\\]++|\\\\[\s\S])*+\')*+';
+            // The "=" behind a key; a key without it skips its whole word: a later key in it would search the same text again.
+            $assign = '(?:[ \t]*+=[ \t]*+|(?![A-Za-z0-9_-])(*SKIP)(*FAIL))';
             // Start of a line, also inside JSON strings where newlines are escaped as \n / \r.
             $lineStart = '(?:^|(?<=\\\\[nr]))';
             // var_dump nested blocks: array(2) {...}, object(Foo)#1 (2) {...}, class Foo#1 (2) {...}
@@ -276,13 +278,14 @@ final readonly class DataMasker
                 // ;-separated connection strings (Server=x;Password=S3 cret;): the value runs to the next ;
                 '#(?<=;)(?<conn_param>[ \t]*+' . $keyPattern . '[ \t]*+=[ \t]*+)(?!\\\\?["\'])(?:[^;\r\n"\\\\]++|\\\\(?![nr;])[\s\S]|"(?![ \t]*+(?:[,}\]:]|$)))++#uis',
                 // URL/form parameters, fragments and unquoted KEY=value, including nested keys (user[password]=, user%5Bpassword%5D=)
-                '#(?<url_param>(?:(?<![^\s&?\#;,|:(\[{"\'])|(?<=\\\\[nrt]))(?:[A-Za-z0-9_.-]*+(?:\]|%5D)?(?:\[|%5B))*' . $keyPattern . '(?:\]|%5D)*+[ \t]*+=(?![=>~])[ \t]*+(?!' . $scheme . $maskedValue . ')' . $scheme . ')(?!\\\\?["\'])[^&\s"<>\#\\\\]*+#uis',
+                // (the outer keys are walked once and without backtracking; without a sensitive key behind them, they are skipped)
+                '#(?<url_param>(?:(?<![^\s&?\#;,|:(\[{"\'])|(?<=\\\\[nrt]))(?:[A-Za-z0-9_.-]*+(?:\]|%5D)?(?:\[|%5B))*+(?:' . $keyPattern . '(?:\]|%5D)*+[ \t]*+=(?![=>~])[ \t]*+(?!' . $scheme . $maskedValue . ')' . $scheme . '|(*SKIP)(*FAIL)))(?!\\\\?["\'])[^&\s"<>\#\\\\]*+#uis',
                 // command-line or configuration strings with double quotes (--password="secret", DB_PASSWORD = "secret")
-                '#(?<cli_param>(?<![A-Za-z0-9])' . $keyPattern . '[ \t]*+=[ \t]*+)"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"#uis',
+                '#(?<cli_param>(?<![A-Za-z0-9])' . $keyPattern . $assign . ')"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"#uis',
                 // ... JSON-escaped inside a JSON string ({"cmd":"export DB_PASSWORD=\"secret\""})
-                '#(?<cli_param_escaped>(?<![A-Za-z0-9])' . $keyPattern . '[ \t]*+=[ \t]*+)' . $escapedString . '#uis',
+                '#(?<cli_param_escaped>(?<![A-Za-z0-9])' . $keyPattern . $assign . ')' . $escapedString . '#uis',
                 // ... and with single quotes (DB_PASSWORD='secret', WHERE password = 'secret', shell '\'' idiom)
-                '#(?<cli_param_single>(?<![A-Za-z0-9])' . $keyPattern . '[ \t]*+=[ \t]*+)' . $shellSq . '#uis',
+                '#(?<cli_param_single>(?<![A-Za-z0-9])' . $keyPattern . $assign . ')' . $shellSq . '#uis',
                 // space-separated CLI flags (--password secret, --client-secret "secret")
                 '#(?<cli_flag>(?<![A-Za-z0-9_-])--?' . $keyPattern . '[ \t]++)(?!-)(?:' . $dq . '|' . $shellSq . '|[^\s"\'\\\\]++)#uis',
                 // curl -H 'X-Api-Key: secret' / --header "Authorization: Bearer secret"

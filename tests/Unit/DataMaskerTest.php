@@ -743,4 +743,27 @@ final class DataMaskerTest extends TestCase
         $masker->mask('[password] => ' . \str_repeat('"password": [', 40_000));
         self::assertLessThan(4.0, (\hrtime(true) - $start) / 1e9);
     }
+
+    public function testManyKeysWithoutValueNeedLinearTime(): void
+    {
+        $masker = new DataMasker();
+
+        // every key searched the rest of the input again: many seconds, now a few milliseconds
+        $start = \hrtime(true);
+        foreach (['pass-' => ':"x', 'pass_' => "='", 'api_key' => '=\\"', 'a[' => '=', 'pass[' => '=x'] as $key => $end) {
+            $text = 'a ' . \str_repeat($key, \intdiv(131_072, \strlen($key))) . $end;
+            self::assertTrue($masker->mask($text) === $text, $key);
+        }
+        self::assertLessThan(4.0, (\hrtime(true) - $start) / 1e9);
+
+        // a value behind them is still masked
+        $keys = \str_repeat('pass-', 10_000);
+        self::assertSame($keys . 'word="XXX"', $masker->mask($keys . 'word="secret1"'));
+        self::assertSame($keys . "word='XXX'", $masker->mask($keys . "word='secret1'"));
+        self::assertSame($keys . 'word api_key=\\"XXX\\"', $masker->mask($keys . 'word api_key=\\"secret1\\"'));
+        self::assertSame('author.password="XXX" password.length="8"', $masker->mask('author.password="secret1" password.length="8"'));
+        $keys = \str_repeat('user[', 10_000);
+        self::assertSame($keys . 'password]=XXX&a[b]=1', $masker->mask($keys . 'password]=secret1&a[b]=1'));
+        self::assertSame('a%5B' . \str_repeat('b%5D%5B', 100) . 'password%5D=XXX', $masker->mask('a%5B' . \str_repeat('b%5D%5B', 100) . 'password%5D=secret1'));
+    }
 }
