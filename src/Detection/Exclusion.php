@@ -35,6 +35,7 @@ final readonly class Exclusion
 
     /**
      * Excludes a value by its exact field name at any depth, without excluding its children or keys.
+     * In a list, the client chooses the names ("ids[comment]"): prefer {@see field()} if you know the path.
      *
      * @param list<non-empty-string> $ruleIds
      */

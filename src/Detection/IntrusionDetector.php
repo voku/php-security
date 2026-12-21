@@ -26,6 +26,8 @@ final readonly class IntrusionDetector
 {
     /**
      * Plaintext passwords may look like anything, heuristics on them only punish good passwords.
+     *
+     * Only at the top level of the body: the client chooses the keys of a list, so "ids[password]" is not a password.
      */
     private const array PASSWORD_FIELDS = ['password', 'password_confirmation', 'current_password', 'new_password', 'passwd', 'pwd'];
 
@@ -91,7 +93,7 @@ final readonly class IntrusionDetector
         }
         if ($heuristicIds !== []) {
             foreach (self::PASSWORD_FIELDS as $field) {
-                $exclusions[] = Exclusion::fieldName($field, $heuristicIds, InputSource::Body);
+                $exclusions[] = Exclusion::field($field, $heuristicIds, InputSource::Body);
             }
         }
 
