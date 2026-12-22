@@ -12,6 +12,9 @@ namespace voku\PhpSecurity\Correlation;
  * see purge(). Trackers with the same directory share the events of an identity: use one directory per tracker if they
  * should count on their own.
  *
+ * The number of files is only bounded by the number of identities in the window. If this can be very many (long windows, IPv6),
+ * call purge() regularly from a cron job, so that a request does not have to remove all of them at once.
+ *
  * A failing storage does not stop the request, but then repeated events are not (completely) counted and nobody is blocked
  * because of them: watch the error log, or use $onFailure.
  */
@@ -31,8 +34,9 @@ final readonly class FileStorage implements CorrelationStorageInterface
     /**
      * @param string                 $directory    absolute path to writable directory
      * @param (callable(): int)|null $timeProvider optional custom clock provider returning unix timestamp
-     * @param (\Closure(\RuntimeException): void)|null $onFailure called if events cannot be read or written, null = PHP
-     *                                                           error log; throw the exception to stop the request
+     * @param (\Closure(\RuntimeException): void)|null $onFailure called if events cannot be read, written or removed, null =
+     *                                                           PHP error log; throw the exception to stop the request.
+     *                                                           Called at the end of a method, without a lock
      */
     public function __construct(
         private string $directory,
@@ -50,67 +54,52 @@ final readonly class FileStorage implements CorrelationStorageInterface
     #[\Override]
     public function record(string $key, int $score, int $ttlSeconds): int
     {
+        if ($score === 0) {
+            return $this->getScore($key, $ttlSeconds);
+        }
+
+        $failures = [];
+        $total = $this->store($this->path($key), $score, $ttlSeconds, $failures);
         // the client chooses the identities (e.g. every address of an IPv6 network), so the files of expired ones have to go
         if (\random_int(1, self::PURGE_EVERY_N_RECORDS) === 1) {
-            $this->purge($ttlSeconds);
+            $this->removeAllExpired($ttlSeconds, $failures);
         }
+        $this->report($failures);
 
-        $path = $this->path($key);
-        $handle = $this->open($path, 'c+b', \LOCK_EX);
-        if ($handle === null) {
-            return $score;
-        }
-
-        try {
-            $now = $this->now();
-            $events = $this->readEvents($handle, $now, $ttlSeconds);
-            if ($events === null) {
-                // do not replace events which could not be read
-                return $score;
-            }
-            $events[] = ['time' => $now, 'score' => $score, 'expires' => $now + $ttlSeconds];
-            if (\count($events) > self::MAX_EVENTS) {
-                $events = \array_slice($events, -self::MAX_EVENTS);
-            }
-
-            if (!self::writeEvents($handle, $events)) {
-                $this->failed('the events could not be written');
-            }
-            // only a hint, so that purge() does not have to read this file before its last event expires
-            @\touch($path, \max($now + $ttlSeconds, ...\array_column($events, 'expires')));
-
-            return self::total($events, $now, $ttlSeconds);
-        } finally {
-            \flock($handle, \LOCK_UN);
-            \fclose($handle);
-        }
+        return $total;
     }
 
     #[\Override]
     public function getScore(string $key, int $ttlSeconds): int
     {
-        $handle = $this->open($this->path($key), 'rb', \LOCK_SH);
-        if ($handle === null) {
-            return 0;
-        }
-
-        try {
+        $failures = [];
+        $total = 0;
+        $handle = $this->open($this->path($key), 'rb', \LOCK_SH, $failures);
+        if ($handle !== null) {
             $now = $this->now();
-
-            return self::total($this->readEvents($handle, $now, $ttlSeconds) ?? [], $now, $ttlSeconds);
-        } finally {
-            \flock($handle, \LOCK_UN);
+            $content = self::read($handle, $failures);
             \fclose($handle);
+            $total = self::total(self::decode($content ?? '', $now, $ttlSeconds, $failures), $now, $ttlSeconds);
         }
+        $this->report($failures);
+
+        return $total;
     }
 
     #[\Override]
     public function reset(string $key): void
     {
+        $failures = [];
         $path = $this->path($key);
-        if (\is_file($path) && !\is_link($path)) {
-            @\unlink($path);
+        // with the lock: otherwise purge() could remove the file which record() creates after this
+        $handle = $this->open($path, 'rb', \LOCK_EX, $failures);
+        if ($handle !== null) {
+            if (!@\unlink($path)) {
+                $failures[] = 'the file could not be removed';
+            }
+            \fclose($handle);
         }
+        $this->report($failures);
     }
 
     /**
@@ -122,9 +111,55 @@ final readonly class FileStorage implements CorrelationStorageInterface
      */
     public function purge(int $ttlSeconds): int
     {
+        $failures = [];
+        $removed = $this->removeAllExpired($ttlSeconds, $failures);
+        $this->report($failures);
+
+        return $removed;
+    }
+
+    /**
+     * @param list<string> $failures
+     */
+    private function store(string $path, int $score, int $ttlSeconds, array &$failures): int
+    {
+        $handle = $this->open($path, 'c+b', \LOCK_EX, $failures);
+        if ($handle === null) {
+            return $score;
+        }
+
+        try {
+            $previous = self::read($handle, $failures);
+            if ($previous === null) {
+                // do not replace events which could not be read
+                return $score;
+            }
+
+            $now = $this->now();
+            $events = self::add(
+                self::decode($previous, $now, $ttlSeconds, $failures),
+                ['time' => $now, 'score' => $score, 'expires' => self::expires($now, $ttlSeconds)],
+            );
+            if (!self::write($handle, (string) \json_encode($events), $previous)) {
+                $failures[] = 'the events could not be written';
+            }
+            // only a hint, so that purge() does not have to read this file before its last event expires
+            @\touch($path, \max(self::expires($now, $ttlSeconds), ...\array_column($events, 'expires')));
+
+            return self::total($events, $now, $ttlSeconds);
+        } finally {
+            \fclose($handle);
+        }
+    }
+
+    /**
+     * @param list<string> $failures
+     */
+    private function removeAllExpired(int $ttlSeconds, array &$failures): int
+    {
         $directory = @\opendir($this->directory);
         if ($directory === false) {
-            $this->failed('the directory could not be read');
+            $failures[] = 'the directory could not be read';
 
             return 0;
         }
@@ -138,7 +173,7 @@ final readonly class FileStorage implements CorrelationStorageInterface
 
             $path = $this->directory . '/' . $name;
             $modified = \is_link($path) ? false : @\filemtime($path);
-            if ($modified !== false && $modified <= $now && $this->removeExpired($path, $modified, $now, $ttlSeconds)) {
+            if ($modified !== false && $modified <= $now && self::removeExpired($path, $modified, $now, $ttlSeconds, $failures)) {
                 ++$removed;
             }
         }
@@ -149,60 +184,83 @@ final readonly class FileStorage implements CorrelationStorageInterface
 
     /**
      * The events decide, not the modification time: it is also in the past while a new file is written.
+     *
+     * @param list<string> $failures
      */
-    private function removeExpired(string $path, int $modified, int $now, int $ttlSeconds): bool
+    private static function removeExpired(string $path, int $modified, int $now, int $ttlSeconds, array &$failures): bool
     {
-        $handle = @\fopen($path, 'r+b');
+        $handle = @\fopen($path, 'rb');
         if ($handle === false) {
-            // removed by another process, or not accessible: then record() and getScore() report it
+            $readable = \is_readable($path);
+            \clearstatcache(true, $path);
+            if (!$readable && \is_file($path) && !\is_readable($path)) {
+                // otherwise another process removed or replaced it
+                $failures[] = 'the file could not be opened';
+            }
+
             return false;
         }
 
         try {
-            if ((\fstat($handle)['size'] ?? 0) === 0 && $modified > $now - $ttlSeconds) {
-                // new: another process is about to lock it for its first event
+            // a file which is in use is not expired
+            if (!\flock($handle, \LOCK_EX | \LOCK_NB) || !self::isCurrentFile($handle, $path)) {
+                return false;
+            }
+            $content = self::read($handle, $failures);
+            if ($content === null || ($content === '' && $modified > $now - $ttlSeconds)) {
+                // empty = new: another process is about to lock it for its first event
+                return false;
+            }
+            if (self::decode($content, $now, $ttlSeconds, $failures) !== []) {
+                return false;
+            }
+            if (!@\unlink($path)) {
+                $failures[] = 'the file could not be removed';
+
                 return false;
             }
 
-            // a file which is in use is not expired
-            return \flock($handle, \LOCK_EX | \LOCK_NB)
-                && self::isCurrentFile($handle, $path)
-                && $this->readEvents($handle, $now, $ttlSeconds) === []
-                && @\unlink($path);
+            return true;
         } finally {
-            \flock($handle, \LOCK_UN);
             \fclose($handle);
         }
     }
 
     /**
      * @param \LOCK_SH|\LOCK_EX $lock
+     * @param list<string>      $failures
      *
      * @return resource|null the locked file, null if there is none or after a failure
      */
-    private function open(string $path, string $mode, int $lock)
+    private function open(string $path, string $mode, int $lock, array &$failures)
     {
+        $failure = '';
         for ($attempt = 0; $attempt < self::MAX_OPEN_ATTEMPTS; ++$attempt) {
             \clearstatcache(true, $path);
             if (\is_link($path)) {
-                $this->failed('the file is a symlink');
+                $failures[] = 'the file is a symlink';
 
                 return null;
             }
 
             $handle = @\fopen($path, $mode);
             if ($handle === false) {
+                $failure = 'the file could not be opened';
                 \clearstatcache();
+                if ($mode === 'rb' && \file_exists($path)) {
+                    // maybe another process created it right now
+                    continue;
+                }
                 // "/.": a directory which cannot be entered looks like one without the file
-                if ($mode !== 'rb' || \file_exists($path) || !\is_dir($this->directory . '/.')) {
-                    $this->failed('the file could not be opened');
+                if ($mode !== 'rb' || !\is_dir($this->directory . '/.')) {
+                    $failures[] = $failure;
                 }
 
                 return null;
             }
             if (!\flock($handle, $lock)) {
                 \fclose($handle);
-                $this->failed('the file could not be locked');
+                $failures[] = 'the file could not be locked';
 
                 return null;
             }
@@ -212,9 +270,10 @@ final readonly class FileStorage implements CorrelationStorageInterface
 
             // removed while this process waited for the lock: events in it would be lost
             \fclose($handle);
+            $failure = 'the file was removed again and again';
         }
 
-        $this->failed('the file was removed again and again');
+        $failures[] = $failure;
 
         return null;
     }
@@ -242,23 +301,39 @@ final readonly class FileStorage implements CorrelationStorageInterface
         return $this->directory . '/corr_' . \hash('sha256', $key) . '.json';
     }
 
+    private static function expires(int $time, int $ttlSeconds): int
+    {
+        // PHP_INT_MAX as window: the sum would be a float
+        return $time > 0 && $ttlSeconds > \PHP_INT_MAX - $time ? \PHP_INT_MAX : $time + $ttlSeconds;
+    }
+
     /**
-     * All events which are not expired, also the ones of a longer window than $ttlSeconds.
-     *
-     * @param resource $handle
-     *
-     * @return list<array{time: int, score: int, expires: int}>|null null if the file could not be read
+     * @param resource     $handle
+     * @param list<string> $failures
      */
-    private function readEvents($handle, int $now, int $ttlSeconds): ?array
+    private static function read($handle, array &$failures): ?string
     {
         \rewind($handle);
         $content = @\stream_get_contents($handle, self::MAX_FILE_BYTES);
         $size = \fstat($handle)['size'] ?? null;
         if ($content === false || $size === null || \strlen($content) < \min($size, self::MAX_FILE_BYTES)) {
-            $this->failed('the file could not be read');
+            $failures[] = 'the file could not be read';
 
             return null;
         }
+
+        return $content;
+    }
+
+    /**
+     * All events which are not expired, also the ones of a longer window than $ttlSeconds.
+     *
+     * @param list<string> $failures
+     *
+     * @return list<array{time: int, score: int, expires: int}>
+     */
+    private static function decode(string $content, int $now, int $ttlSeconds, array &$failures): array
+    {
         if ($content === '') {
             return [];
         }
@@ -266,9 +341,8 @@ final readonly class FileStorage implements CorrelationStorageInterface
         /** @var mixed $decoded */
         $decoded = \json_decode($content, true);
         if (!\is_array($decoded)) {
-            $this->failed('the file is damaged, its events are lost');
-
-            return [];
+            $failures[] = 'the file is damaged, events can be lost';
+            $decoded = self::recover($content);
         }
 
         $active = [];
@@ -279,16 +353,75 @@ final readonly class FileStorage implements CorrelationStorageInterface
                 && \is_numeric($entry['score'])
             ) {
                 $time = (int) $entry['time'];
-                $score = (int) $entry['score'];
                 // files of version 0.1.1 and older have no "expires"
-                $expires = \is_numeric($entry['expires'] ?? null) ? (int) $entry['expires'] : $time + $ttlSeconds;
+                $expires = \is_numeric($entry['expires'] ?? null) ? (int) $entry['expires'] : self::expires($time, $ttlSeconds);
                 if ($expires > $now) {
-                    $active[] = ['time' => $time, 'score' => $score, 'expires' => $expires];
+                    $active[] = ['time' => $time, 'score' => (int) $entry['score'], 'expires' => $expires];
                 }
             }
         }
 
         return $active;
+    }
+
+    /**
+     * If the process was killed while it wrote, the file starts with the new content and ends with the old one: every entry is
+     * still there, some of them twice.
+     *
+     * @return list<array<mixed>>
+     */
+    private static function recover(string $content): array
+    {
+        \preg_match_all('/\{"time":\d{1,19},"score":-?\d{1,19}(?:,"expires":\d{1,19})?\}/', $content, $matches);
+        $entries = [];
+        foreach ($matches[0] as $json) {
+            /** @var mixed $entry */
+            $entry = \json_decode($json, true);
+            if (\is_array($entry)) {
+                $id = \json_encode([$entry['time'] ?? null, $entry['expires'] ?? null]);
+                if (!isset($entries[$id]) || $entries[$id]['score'] < $entry['score']) {
+                    $entries[$id] = $entry;
+                }
+            }
+        }
+
+        return \array_values($entries);
+    }
+
+    /**
+     * Bounded without losing a score: events of the same second are one entry, and if there are still too many entries, two
+     * neighbours become one, which counts until the later one expires.
+     *
+     * @param list<array{time: int, score: int, expires: int}> $events
+     * @param array{time: int, score: int, expires: int}       $event
+     *
+     * @return non-empty-list<array{time: int, score: int, expires: int}>
+     */
+    private static function add(array $events, array $event): array
+    {
+        foreach ($events as $i => $existing) {
+            if ($existing['time'] === $event['time'] && $existing['expires'] === $event['expires']) {
+                $events[$i]['score'] += $event['score'];
+
+                return $events;
+            }
+        }
+
+        $events[] = $event;
+        if (\count($events) <= self::MAX_EVENTS) {
+            return $events;
+        }
+
+        $merged = [];
+        foreach (\array_chunk($events, 2) as $pair) {
+            $merged[] = [
+                'time' => \max(\array_column($pair, 'time')),
+                'score' => \array_sum(\array_column($pair, 'score')),
+                'expires' => \max(\array_column($pair, 'expires')),
+            ];
+        }
+
+        return $merged;
     }
 
     /**
@@ -307,22 +440,40 @@ final readonly class FileStorage implements CorrelationStorageInterface
     }
 
     /**
-     * @param resource                                         $handle
-     * @param list<array{time: int, score: int, expires: int}> $events
+     * The file is never empty in between: without space on the disk, or if the process is killed, its events would be lost.
+     *
+     * @param resource $handle
      */
-    private static function writeEvents($handle, array $events): bool
+    private static function write($handle, string $content, string $previous): bool
     {
-        $encoded = (string) \json_encode($events);
+        // JSON may end with spaces, so the file is also valid before it is cut
+        if (self::overwrite($handle, \str_pad($content, \strlen($previous))) && \ftruncate($handle, \strlen($content))) {
+            return true;
+        }
 
-        return \ftruncate($handle, 0)
-            && \rewind($handle)
-            && @\fwrite($handle, $encoded) === \strlen($encoded)
-            && \fflush($handle);
+        // needs no additional space
+        self::overwrite($handle, $previous);
+        \ftruncate($handle, \strlen($previous));
+
+        return false;
     }
 
-    private function failed(string $reason): void
+    /**
+     * @param resource $handle
+     */
+    private static function overwrite($handle, string $content): bool
     {
-        ($this->onFailure)(new \RuntimeException('The correlation storage does not work: ' . $reason . '.'));
+        return \rewind($handle) && @\fwrite($handle, $content) === \strlen($content) && \fflush($handle);
+    }
+
+    /**
+     * @param list<string> $failures
+     */
+    private function report(array $failures): void
+    {
+        foreach (\array_unique($failures) as $failure) {
+            ($this->onFailure)(new \RuntimeException('The correlation storage does not work: ' . $failure . '.'));
+        }
     }
 
     private static function logFailure(\RuntimeException $e): void
