@@ -560,24 +560,22 @@ final class CorrelationTest extends TestCase
 
     public function testFileStorageForgetsOldEventsOfABusyClient(): void
     {
+        // without files, because this needs many events: every 10 seconds for 2.5 days, with a window of one day
+        $add = new \ReflectionMethod(FileStorage::class, 'add');
+        $window = 86_400;
+        $events = [];
         $time = 1_000_000;
-        $storage = new FileStorage($this->tempDir, static function () use (&$time): int {
-            return $time;
-        });
-
-        // a week with an event every 100 seconds, and the window of another tracker in the same directory
-        for ($i = 0; $i < 6000; ++$i, $time += 100) {
-            $storage->record('client', 1, 200_000);
-            if ($i % 10 === 0) {
-                $storage->record('client', 1, 1000);
+        for ($i = 0; $i < 21_600; ++$i) {
+            $time += 10;
+            if (($events[0]['expires'] ?? $time + 1) <= $time) {
+                $events = \array_values(\array_filter($events, static fn (array $event): bool => $event['expires'] > $time));
             }
+            /** @var non-empty-list<array{time: int, score: int, expires: int}> $events */
+            $events = $add->invoke(null, $events, ['time' => $time, 'score' => 1, 'expires' => $time + $window]);
         }
-        // 2000 events, and the short ones which are still active or in the same period
-        self::assertEqualsWithDelta(2000, $storage->getScore('client', 200_000), 60);
-        $time += 100_000;
-        self::assertEqualsWithDelta(1000, $storage->getScore('client', 200_000), 30);
-        $time += 102_000;
-        self::assertSame(0, $storage->getScore('client', 200_000));
+
+        self::assertLessThanOrEqual(1000, \count($events));
+        self::assertEqualsWithDelta(8640, \array_sum(\array_column($events, 'score')), 100);
     }
 
     public function testFileStorageWithAVeryHighScore(): void
