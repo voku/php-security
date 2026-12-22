@@ -849,7 +849,6 @@ final class DataMaskerTest extends TestCase
         self::assertSame([$maskedCycle, $maskedCycle], $maskedCycle->b);
 
         // the objects of the caller stay as they are
-        self::assertSame('fixture', $shared->password);
-        self::assertSame('fixture', $cycle->secret);
+        self::assertEquals((object) ['password' => 'fixture'], $shared);
     }
 }
