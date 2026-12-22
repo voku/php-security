@@ -4,11 +4,11 @@
 
 Only `FileStorage` changed, after an independent review of it.
 
-- Fix: the events of a client are not lost anymore if the disk is full or the process is killed while they are written.
+- Fix: the stored events of a client are not lost anymore if the disk is full or the process is killed while they are written.
   A damaged file is reported and repaired with the entries which are still in it
 - Fix: an event which is recorded right after `reset()` is not lost anymore if expired files are removed at the same time
 - Fix: more than 1000 events of a client do not push out older ones: events of the same second are one entry, and with too
-  many entries neighbours are merged. Events with the score 0, e.g. from `AnomalyTracker::trackInspection()` for a clean
+  many entries the ones close to each other are merged. Events with the score 0, e.g. from `AnomalyTracker::trackInspection()` for a clean
   request, are not stored; with them, a client could clear its own score
 - Fix: `onFailure` is called at the end of a method and without a lock. Since 0.2.0, a callback which throws kept a damaged file
   forever and stopped the removal of expired files, and a callback which used the storage itself could wait forever

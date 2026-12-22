@@ -545,6 +545,47 @@ final class CorrelationTest extends TestCase
         // repaired
         self::assertSame(65, $storage->getScore('client', 300));
         self::assertCount(2, $failures);
+
+        // valid JSON, because it was cut between two entries
+        $entries = [$entry(900, 10), $entry(901, 20), $entry(600, 1), $entry(900, 10), $entry(901, 20), $entry(902, 30)];
+        \file_put_contents($path, (string) \json_encode($entries));
+        self::assertSame(60, $storage->getScore('client', 300));
+
+        // version 0.2.0 and older: one entry for every event, also in the same second
+        \file_put_contents($path, (string) \json_encode([$entry(900, 5), $entry(900, 5), $entry(901, 5)]));
+        self::assertSame(15, $storage->getScore('client', 300));
+        \file_put_contents($path, \json_encode([$entry(900, 5), $entry(900, 5), $entry(901, 5)]) . 'x');
+        self::assertSame(15, $storage->getScore('client', 300));
+    }
+
+    public function testFileStorageForgetsOldEventsOfABusyClient(): void
+    {
+        $time = 1_000_000;
+        $storage = new FileStorage($this->tempDir, static function () use (&$time): int {
+            return $time;
+        });
+
+        // a week with an event every 100 seconds, and the window of another tracker in the same directory
+        for ($i = 0; $i < 6000; ++$i, $time += 100) {
+            $storage->record('client', 1, 200_000);
+            if ($i % 10 === 0) {
+                $storage->record('client', 1, 1000);
+            }
+        }
+        // 2000 events, and the short ones which are still active or in the same period
+        self::assertEqualsWithDelta(2000, $storage->getScore('client', 200_000), 60);
+        $time += 100_000;
+        self::assertEqualsWithDelta(1000, $storage->getScore('client', 200_000), 30);
+        $time += 102_000;
+        self::assertSame(0, $storage->getScore('client', 200_000));
+    }
+
+    public function testFileStorageWithAVeryHighScore(): void
+    {
+        $storage = new FileStorage($this->tempDir);
+        $storage->record('client', \PHP_INT_MAX, 60);
+        self::assertSame(\PHP_INT_MAX, $storage->record('client', \PHP_INT_MAX, 120));
+        self::assertSame(\PHP_INT_MAX, $storage->getScore('client', 60));
     }
 
     public function testFileStorageReportsFailuresWithoutALock(): void

@@ -36,7 +36,8 @@ final readonly class FileStorage implements CorrelationStorageInterface
      * @param (callable(): int)|null $timeProvider optional custom clock provider returning unix timestamp
      * @param (\Closure(\RuntimeException): void)|null $onFailure called if events cannot be read, written or removed, null =
      *                                                           PHP error log; throw the exception to stop the request.
-     *                                                           Called at the end of a method, without a lock
+     *                                                           Called at the end of a method, without a lock,
+     *                                                           for every failure until it throws
      */
     public function __construct(
         private string $directory,
@@ -92,7 +93,7 @@ final readonly class FileStorage implements CorrelationStorageInterface
         $failures = [];
         $path = $this->path($key);
         // with the lock: otherwise purge() could remove the file which record() creates after this
-        $handle = $this->open($path, 'rb', \LOCK_EX, $failures);
+        $handle = $this->open($path, 'r+b', \LOCK_EX, $failures);
         if ($handle !== null) {
             if (!@\unlink($path)) {
                 $failures[] = 'the file could not be removed';
@@ -189,11 +190,12 @@ final readonly class FileStorage implements CorrelationStorageInterface
      */
     private static function removeExpired(string $path, int $modified, int $now, int $ttlSeconds, array &$failures): bool
     {
-        $handle = @\fopen($path, 'rb');
+        // "+": on NFS, an exclusive lock needs a file which is open for writing
+        $handle = @\fopen($path, 'r+b');
         if ($handle === false) {
-            $readable = \is_readable($path);
+            $usable = \is_readable($path) && \is_writable($path);
             \clearstatcache(true, $path);
-            if (!$readable && \is_file($path) && !\is_readable($path)) {
+            if (!$usable && \is_file($path) && !(\is_readable($path) && \is_writable($path))) {
                 // otherwise another process removed or replaced it
                 $failures[] = 'the file could not be opened';
             }
@@ -247,12 +249,12 @@ final readonly class FileStorage implements CorrelationStorageInterface
             if ($handle === false) {
                 $failure = 'the file could not be opened';
                 \clearstatcache();
-                if ($mode === 'rb' && \file_exists($path)) {
+                if ($mode !== 'c+b' && \file_exists($path)) {
                     // maybe another process created it right now
                     continue;
                 }
                 // "/.": a directory which cannot be entered looks like one without the file
-                if ($mode !== 'rb' || !\is_dir($this->directory . '/.')) {
+                if ($mode === 'c+b' || !\is_dir($this->directory . '/.')) {
                     $failures[] = $failure;
                 }
 
@@ -346,6 +348,8 @@ final readonly class FileStorage implements CorrelationStorageInterface
         }
 
         $active = [];
+        $part = 0;
+        $previousTime = \PHP_INT_MIN;
         foreach ($decoded as $entry) {
             if (\is_array($entry)
                 && isset($entry['time'], $entry['score'])
@@ -355,42 +359,65 @@ final readonly class FileStorage implements CorrelationStorageInterface
                 $time = (int) $entry['time'];
                 // files of version 0.1.1 and older have no "expires"
                 $expires = \is_numeric($entry['expires'] ?? null) ? (int) $entry['expires'] : self::expires($time, $ttlSeconds);
+                if ($time < $previousTime) {
+                    ++$part;
+                }
+                $previousTime = $time;
                 if ($expires > $now) {
-                    $active[] = ['time' => $time, 'score' => (int) $entry['score'], 'expires' => $expires];
+                    $id = $time . ' ' . $expires;
+                    $active[$part][$id] = [
+                        'time' => $time,
+                        'score' => self::sum($active[$part][$id]['score'] ?? 0, (int) $entry['score']),
+                        'expires' => $expires,
+                    ];
+                }
+            } else {
+                ++$part;
+            }
+        }
+
+        // the time goes back where the old content of a half-written file starts (see recover()): the same events again
+        $events = [];
+        foreach ($active as $entries) {
+            foreach ($entries as $id => $entry) {
+                if (!isset($events[$id]) || $events[$id]['score'] < $entry['score']) {
+                    $events[$id] = $entry;
                 }
             }
         }
 
-        return $active;
+        return \array_values($events);
     }
 
     /**
      * If the process was killed while it wrote, the file starts with the new content and ends with the old one: every entry is
      * still there, some of them twice.
      *
-     * @return list<array<mixed>>
+     * @return list<array<mixed>|null> null = here is something else than an entry
      */
     private static function recover(string $content): array
     {
-        \preg_match_all('/\{"time":\d{1,19},"score":-?\d{1,19}(?:,"expires":\d{1,19})?\}/', $content, $matches);
+        \preg_match_all('/\{"time":\d{1,19},"score":-?\d{1,19}(?:,"expires":\d{1,19})?\}/', $content, $matches, \PREG_OFFSET_CAPTURE);
         $entries = [];
-        foreach ($matches[0] as $json) {
+        $end = 0;
+        foreach ($matches[0] as [$json, $offset]) {
+            if ($offset !== $end + 1) {
+                $entries[] = null;
+            }
+            $end = $offset + \strlen($json);
             /** @var mixed $entry */
             $entry = \json_decode($json, true);
             if (\is_array($entry)) {
-                $id = \json_encode([$entry['time'] ?? null, $entry['expires'] ?? null]);
-                if (!isset($entries[$id]) || $entries[$id]['score'] < $entry['score']) {
-                    $entries[$id] = $entry;
-                }
+                $entries[] = $entry;
             }
         }
 
-        return \array_values($entries);
+        return $entries;
     }
 
     /**
-     * Bounded without losing a score: events of the same second are one entry, and if there are still too many entries, two
-     * neighbours become one, which counts until the later one expires.
+     * Bounded without losing a score: events of the same second are one entry, and if there are still too many entries, the
+     * ones of the same 2, 4, 8, ... seconds become one, which counts until the last of them expires.
      *
      * @param list<array{time: int, score: int, expires: int}> $events
      * @param array{time: int, score: int, expires: int}       $event
@@ -399,29 +426,43 @@ final readonly class FileStorage implements CorrelationStorageInterface
      */
     private static function add(array $events, array $event): array
     {
-        foreach ($events as $i => $existing) {
-            if ($existing['time'] === $event['time'] && $existing['expires'] === $event['expires']) {
-                $events[$i]['score'] += $event['score'];
-
-                return $events;
-            }
-        }
-
         $events[] = $event;
-        if (\count($events) <= self::MAX_EVENTS) {
-            return $events;
-        }
-
-        $merged = [];
-        foreach (\array_chunk($events, 2) as $pair) {
-            $merged[] = [
-                'time' => \max(\array_column($pair, 'time')),
-                'score' => \array_sum(\array_column($pair, 'score')),
-                'expires' => \max(\array_column($pair, 'expires')),
-            ];
+        $merged = self::merge($events, 1);
+        // half of the limit, so that this is not necessary for every event; the smaller periods are always a part of the larger
+        // ones, so an entry does not move further and further if this happens again and again
+        for ($seconds = 2; \count($events) > self::MAX_EVENTS && \count($merged) > self::MAX_EVENTS / 2; $seconds *= 2) {
+            $merged = self::merge($events, $seconds);
         }
 
         return $merged;
+    }
+
+    /**
+     * @param non-empty-list<array{time: int, score: int, expires: int}> $events
+     * @param positive-int                                               $seconds
+     *
+     * @return non-empty-list<array{time: int, score: int, expires: int}>
+     */
+    private static function merge(array $events, int $seconds): array
+    {
+        $merged = [];
+        foreach ($events as $event) {
+            $id = \intdiv($event['time'], $seconds) . ' ' . \intdiv($event['expires'], $seconds);
+            $existing = $merged[$id] ?? ['time' => $event['time'], 'score' => 0, 'expires' => $event['expires']];
+            $merged[$id] = [
+                'time' => \max($existing['time'], $event['time']),
+                'score' => self::sum($existing['score'], $event['score']),
+                'expires' => \max($existing['expires'], $event['expires']),
+            ];
+        }
+
+        return \array_values($merged);
+    }
+
+    private static function sum(int $a, int $b): int
+    {
+        // a very high score, e.g. for a ban: the sum would be a float
+        return $b > 0 && $a > \PHP_INT_MAX - $b ? \PHP_INT_MAX : $a + $b;
     }
 
     /**
@@ -432,7 +473,7 @@ final readonly class FileStorage implements CorrelationStorageInterface
         $total = 0;
         foreach ($events as $event) {
             if ($event['time'] > $now - $ttlSeconds) {
-                $total += $event['score'];
+                $total = self::sum($total, $event['score']);
             }
         }
 
