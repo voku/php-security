@@ -238,6 +238,16 @@ final class RequestAndPolicyTest extends TestCase
         \unlink($file);
     }
 
+    public function testBodyWithReadErrorIsUnparsed(): void
+    {
+        $stream = $this->streamWithoutSize('{}', true);
+        $stream->seek(1);
+        $request = (new ServerRequest('POST', 'https://example.com/'))->withParsedBody([])->withBody($stream);
+
+        self::assertTrue(RequestInput::fromPsr7($request)->hasUnparsedBody);
+        self::assertSame(1, $stream->tell());
+    }
+
     public function testUnknownBodyObjectIsNotClean(): void
     {
         $request = (new ServerRequest('POST', 'https://example.com/'))->withParsedBody(new \ArrayObject(['q' => '1 or 1=1']));
@@ -394,7 +404,6 @@ final class RequestAndPolicyTest extends TestCase
         $body->method('getSize')->willReturn(null);
         // it can only be read once, so it is left for the application
         $body->method('isSeekable')->willReturn(false);
-        $body->method('isReadable')->willReturn(true);
         $request = (new ServerRequest('POST', 'https://example.test/'))->withBody($body);
         self::assertTrue(RequestInput::fromPsr7($request)->hasUnparsedBody);
         self::assertFalse(RequestInput::fromPsr7($request->withParsedBody(['field' => 'value']))->hasUnparsedBody);
@@ -408,18 +417,21 @@ final class RequestAndPolicyTest extends TestCase
     /**
      * Like "php://input" in many PSR-7 libraries, and it returns less than requested.
      */
-    private function streamWithoutSize(string $content): StreamInterface
+    private function streamWithoutSize(string $content, bool $failsAtTheEnd = false): StreamInterface
     {
         $stream = Stream::create($content);
         $stream->rewind();
         $mock = self::createStub(StreamInterface::class);
         $mock->method('getSize')->willReturn(null);
         $mock->method('isSeekable')->willReturn(true);
-        $mock->method('isReadable')->willReturn(true);
         $mock->method('tell')->willReturnCallback($stream->tell(...));
         $mock->method('seek')->willReturnCallback($stream->seek(...));
         $mock->method('rewind')->willReturnCallback($stream->rewind(...));
-        $mock->method('read')->willReturnCallback(static fn (int $length): string => $stream->read(\min($length, 5)));
+        $mock->method('read')->willReturnCallback(static function (int $length) use ($stream, $failsAtTheEnd): string {
+            $chunk = $stream->read(\min($length, 5));
+
+            return $chunk === '' && $failsAtTheEnd ? throw new \RuntimeException('Connection lost') : $chunk;
+        });
 
         return $mock;
     }

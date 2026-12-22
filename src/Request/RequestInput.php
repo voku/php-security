@@ -125,19 +125,26 @@ final readonly class RequestInput
         if ($hasUnparsedBody) {
             $body = $request->getBody();
             $hasUnparsedBody = $body->getSize() !== 0;
-            if ($hasUnparsedBody && $body->isSeekable() && $body->isReadable()) {
+            if ($hasUnparsedBody && $body->isSeekable()) {
                 // Many libraries do not know the size of "php://input", also if a GET request has no body, and a header
                 // cannot establish that it is empty: look at the start of the body, and leave it as it was.
-                $position = $body->tell();
-                $body->rewind();
-                $start = '';
-                while (\strlen($start) < 64 && ($chunk = $body->read(64 - \strlen($start))) !== '') {
-                    $start .= $chunk;
-                }
-                $body->seek($position);
+                try {
+                    $position = $body->tell();
+                    try {
+                        $body->rewind();
+                        $start = '';
+                        while (\strlen($start) < 64 && ($chunk = $body->read(64 - \strlen($start))) !== '') {
+                            $start .= $chunk;
+                        }
+                    } finally {
+                        $body->seek($position);
+                    }
 
-                $isEmptyJson = $parsedBody === [] && \strlen($start) < 64 && \json_decode($start, true) === [];
-                $hasUnparsedBody = $start !== '' && !$isEmptyJson;
+                    $isEmptyJson = $parsedBody === [] && \strlen($start) < 64 && \json_decode($start, true) === [];
+                    $hasUnparsedBody = $start !== '' && !$isEmptyJson;
+                } catch (\RuntimeException) {
+                    // A body which cannot be read is not inspected.
+                }
             }
         }
 
