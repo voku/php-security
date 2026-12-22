@@ -231,7 +231,7 @@ final readonly class DataMasker
                 $keyWords[] = '(?:(?<![A-Za-z\x80-\xff])|(?-i:(?<=[a-z])(?=[A-Z])))(?:' . \implode('|', $shortEscaped)
                     . ')(?:(?![A-Za-z\x80-\xff])|(?-i:(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])))';
             }
-            $this->sensitiveKeyRegex = '#' . \str_replace('[_-]?', '[^A-Za-z0-9]*+', \implode('|', $keyWords)) . '#i';
+            $this->sensitiveKeyRegex = '#' . \str_replace('[_-]?', '[^A-Za-z0-9]{0,8}', \implode('|', $keyWords)) . '#i';
 
             $value = '(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)(?![A-Za-z0-9_])';
             $sq = '\'(?:[^\'\\\\]++|\\\\[\s\S])*+\'';
@@ -403,15 +403,15 @@ final readonly class DataMasker
      */
     public function mask(mixed $data, int $depth = 0): mixed
     {
-        /** @var \SplObjectStorage<\stdClass, \stdClass> $copies */
+        /** @var \SplObjectStorage<\JsonSerializable|\stdClass, array{int, mixed}> $copies */
         $copies = new \SplObjectStorage();
 
         return $this->maskValue($data, $depth, $copies);
     }
 
     /**
-     * @param \SplObjectStorage<\stdClass, \stdClass> $copies the masked copy of each object, so that shared and cyclic
-     *                                                        objects are walked once
+     * @param \SplObjectStorage<\JsonSerializable|\stdClass, array{int, mixed}> $copies the depth and the masked copy of each
+     *        object, so that shared and cyclic objects are not walked again, unless a smaller depth cuts off less
      */
     private function maskValue(mixed $data, int $depth, \SplObjectStorage $copies): mixed
     {
@@ -436,17 +436,25 @@ final readonly class DataMasker
             return $masked;
         }
 
+        if (($data instanceof \JsonSerializable || $data instanceof \stdClass) && $copies->offsetExists($data)) {
+            [$copyDepth, $copy] = $copies->offsetGet($data);
+            if ($copyDepth <= $depth) {
+                return $copy;
+            }
+        }
+
         if ($data instanceof \JsonSerializable) {
-            return $this->maskValue($data->jsonSerialize(), $depth + 1, $copies);
+            // The mask is used if the object contains itself.
+            $copies->offsetSet($data, [$depth, $this->mask]);
+            $copy = $this->maskValue($data->jsonSerialize(), $depth + 1, $copies);
+            $copies->offsetSet($data, [$depth, $copy]);
+
+            return $copy;
         }
 
         if ($data instanceof \stdClass) {
-            if ($copies->offsetExists($data)) {
-                return $copies->offsetGet($data);
-            }
-
             $copy = new \stdClass();
-            $copies->offsetSet($data, $copy);
+            $copies->offsetSet($data, [$depth, $copy]);
             foreach (\get_object_vars($data) as $key => $value) {
                 $copy->{$key} = $this->isSensitiveKey((string) $key) ? $this->mask : $this->maskValue($value, $depth + 1, $copies);
             }

@@ -807,6 +807,13 @@ final class DataMaskerTest extends TestCase
             (new DataMasker(['client.secret', 'credit card']))
                 ->mask(['client.secret[v2]' => 'a', 'my credit card' => 'b', 'clientXsecret' => 'kept', 'password' => 'kept']),
         );
+
+        // own keys with a special character next to the separator
+        self::assertSame(
+            ['app_access_密码' => 'XXX', 'xsecret_.value' => 'XXX', 'access' => 'kept'],
+            (new DataMasker(['access_密码', 'secret_.value']))
+                ->mask(['app_access_密码' => 'a', 'xsecret_.value' => 'b', 'access' => 'kept']),
+        );
     }
 
     public function testVeryLongArrayKeysNeedLinearTime(): void
@@ -816,6 +823,7 @@ final class DataMaskerTest extends TestCase
             $key = \str_repeat($unit, \intdiv(1_048_576, \strlen($unit)));
             self::assertSame([$key . 'x' => 'v'], (new DataMasker(['API_KEY', 'PASSWORD', 'AUTHOR']))->mask([$key . 'x' => 'v']));
             self::assertSame([$key . '[password]' => 'XXX'], DataMasker::createStrict()->mask([$key . '[password]' => 'v']));
+            self::assertSame([$key . 'x-n' => 'v'], (new DataMasker(['_TOKEN', 'API__KEN']))->mask([$key . 'x-n' => 'v']));
         }
         self::assertLessThan(4.0, (\hrtime(true) - $start) / 1e9);
     }
@@ -850,5 +858,41 @@ final class DataMaskerTest extends TestCase
 
         // the objects of the caller stay as they are
         self::assertEquals((object) ['password' => 'fixture'], $shared);
+    }
+
+    public function testJsonSerializableObjectThatContainsItselfIsMaskedOnce(): void
+    {
+        $object = new class () implements \JsonSerializable {
+            public int $calls = 0;
+
+            /**
+             * @return array<string, mixed>
+             */
+            public function jsonSerialize(): array
+            {
+                if (++$this->calls > 1000) {
+                    throw new \LogicException('jsonSerialize() was called too often');
+                }
+
+                return ['name' => 'demo', 'password' => 'fixture', 'left' => $this, 'right' => [$this]];
+            }
+        };
+
+        $masked = ['name' => 'demo', 'password' => 'XXX', 'left' => 'XXX', 'right' => ['XXX']];
+        self::assertSame([$masked, $masked], (new DataMasker())->mask([$object, $object]));
+        self::assertSame(1, $object->calls);
+    }
+
+    public function testSharedObjectIsNotCutOffAtTheDepthOfAnotherReference(): void
+    {
+        $shared = (object) ['user' => (object) ['name' => 'demo', 'password' => 'fixture']];
+        $deep = $shared;
+        for ($i = 0; $i < 61; ++$i) {
+            $deep = [$deep];
+        }
+
+        $masked = (new DataMasker())->mask(['deep' => $deep, 'shallow' => $shared]);
+        self::assertIsArray($masked);
+        self::assertEquals((object) ['user' => (object) ['name' => 'demo', 'password' => 'XXX']], $masked['shallow']);
     }
 }
