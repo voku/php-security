@@ -468,16 +468,199 @@ final class CorrelationTest extends TestCase
         $strict->record('client', 5, 60);
     }
 
-    public function testFileStorageReportsAFullDisk(): void
+    public function testFileStorageKeepsTheEventsIfTheDiskIsFull(): void
     {
-        if (!\is_writable('/dev/full')) {
-            self::markTestSkipped('Needs /dev/full.');
+        $write = new \ReflectionMethod(FileStorage::class, 'write');
+        \stream_wrapper_register('full-disk', FullDiskStream::class);
+        try {
+            // longer than before: there is no space for the rest
+            FullDiskStream::$content = '[{"old":1}]';
+            FullDiskStream::$space = 11;
+            $handle = \fopen('full-disk://file', 'c+b');
+            self::assertIsResource($handle);
+            self::assertFalse($write->invoke(null, $handle, '[{"new":1},{"new":2}]', '[{"old":1}]'));
+            self::assertSame('[{"old":1}]', FullDiskStream::$content);
+
+            // not longer: needs no space
+            self::assertTrue($write->invoke(null, $handle, '[1]', '[{"old":1}]'));
+            self::assertSame('[1]', FullDiskStream::$content);
+            self::assertNotContains('', FullDiskStream::$history, 'never empty in between');
+            foreach (FullDiskStream::$history as $content) {
+                self::assertStringStartsWith('[', $content);
+            }
+            self::assertContains('[1]        ', FullDiskStream::$history, 'valid JSON before it is cut');
+            \fclose($handle);
+        } finally {
+            \stream_wrapper_unregister('full-disk');
+        }
+    }
+
+    public function testFileStorageRepairsADamagedFileBeforeItReportsIt(): void
+    {
+        $storage = new FileStorage($this->tempDir, onFailure: static fn (\RuntimeException $e) => throw $e);
+        $path = fn (string $key): string => $this->tempDir . '/corr_' . \hash('sha256', $key) . '.json';
+        $thrown = 0;
+
+        \file_put_contents($path('client'), '[{"time":');
+        try {
+            $storage->record('client', 5, 60);
+        } catch (\RuntimeException) {
+            ++$thrown;
+        }
+        self::assertSame(5, $storage->getScore('client', 60));
+
+        // the damaged file does not keep the others from being removed
+        foreach (['damaged', 'expired 1', 'expired 2'] as $key) {
+            \file_put_contents($path($key), $key === 'damaged' ? '[{"time":' : '[{"time":1,"score":1,"expires":2}]');
+            \touch($path($key), 2);
+        }
+        try {
+            $storage->purge(60);
+        } catch (\RuntimeException) {
+            ++$thrown;
+        }
+        self::assertSame(2, $thrown);
+        self::assertCount(1, (array) \glob($this->tempDir . '/corr_*.json'));
+        self::assertSame(0, $storage->purge(60));
+    }
+
+    public function testFileStorageRecoversAHalfWrittenFile(): void
+    {
+        $failures = new \ArrayObject();
+        $storage = new FileStorage($this->tempDir, static fn (): int => 1000, static function (\RuntimeException $e) use ($failures): void {
+            $failures->append($e->getMessage());
+        });
+        $entry = static fn (int $time, int $score): array => ['time' => $time, 'score' => $score, 'expires' => $time + 300];
+        $old = (string) \json_encode([$entry(600, 1), $entry(601, 1), $entry(900, 10), $entry(901, 20), $entry(902, 30)]);
+        $new = (string) \json_encode([$entry(900, 10), $entry(901, 20), $entry(902, 35)]);
+        $path = $this->tempDir . '/corr_' . \hash('sha256', 'client') . '.json';
+
+        // killed after 80 of the new bytes: 900 and 901 are there twice
+        \file_put_contents($path, \substr($new, 0, 80) . \substr($old, 80));
+        self::assertNull(\json_decode((string) \file_get_contents($path)));
+        self::assertSame(60, $storage->getScore('client', 300));
+        self::assertSame(65, $storage->record('client', 5, 300));
+        self::assertCount(2, $failures);
+
+        // repaired
+        self::assertSame(65, $storage->getScore('client', 300));
+        self::assertCount(2, $failures);
+
+        // valid JSON, because it was cut between two entries
+        $entries = [$entry(900, 10), $entry(901, 20), $entry(600, 1), $entry(900, 10), $entry(901, 20), $entry(902, 30)];
+        \file_put_contents($path, (string) \json_encode($entries));
+        self::assertSame(60, $storage->getScore('client', 300));
+
+        // version 0.2.0 and older: one entry for every event, also in the same second
+        \file_put_contents($path, (string) \json_encode([$entry(900, 5), $entry(900, 5), $entry(901, 5)]));
+        self::assertSame(15, $storage->getScore('client', 300));
+        \file_put_contents($path, \json_encode([$entry(900, 5), $entry(900, 5), $entry(901, 5)]) . 'x');
+        self::assertSame(15, $storage->getScore('client', 300));
+    }
+
+    public function testFileStorageForgetsOldEventsOfABusyClient(): void
+    {
+        // without files, because this needs many events: every 10 seconds for 2.5 days, with a window of one day
+        $add = new \ReflectionMethod(FileStorage::class, 'add');
+        $window = 86_400;
+        $events = [];
+        $time = 1_000_000;
+        for ($i = 0; $i < 21_600; ++$i) {
+            $time += 10;
+            if (($events[0]['expires'] ?? $time + 1) <= $time) {
+                $events = \array_values(\array_filter($events, static fn (array $event): bool => $event['expires'] > $time));
+            }
+            /** @var non-empty-list<array{time: int, score: int, expires: int}> $events */
+            $events = $add->invoke(null, $events, ['time' => $time, 'score' => 1, 'expires' => $time + $window]);
         }
 
-        $write = new \ReflectionMethod(FileStorage::class, 'writeEvents');
-        $handle = \fopen('/dev/full', 'c+b');
-        self::assertIsResource($handle);
-        self::assertFalse($write->invoke(null, $handle, [['time' => 1, 'score' => 1, 'expires' => 2]]));
-        \fclose($handle);
+        self::assertLessThanOrEqual(1000, \count($events));
+        self::assertEqualsWithDelta(8640, \array_sum(\array_column($events, 'score')), 100);
+    }
+
+    public function testFileStorageWithAVeryHighScore(): void
+    {
+        $storage = new FileStorage($this->tempDir);
+        $storage->record('client', \PHP_INT_MAX, 60);
+        self::assertSame(\PHP_INT_MAX, $storage->record('client', \PHP_INT_MAX, 120));
+        self::assertSame(\PHP_INT_MAX, $storage->getScore('client', 60));
+    }
+
+    public function testFileStorageReportsFailuresWithoutALock(): void
+    {
+        $path = $this->tempDir . '/corr_' . \hash('sha256', 'client') . '.json';
+        /** @var \ArrayObject<int, bool> $locks */
+        $locks = new \ArrayObject();
+        $storage = new FileStorage($this->tempDir, onFailure: static function () use ($path, $locks): void {
+            $handle = \fopen($path, 'rb');
+            $locks->append($handle !== false && \flock($handle, \LOCK_EX | \LOCK_NB));
+        });
+
+        \file_put_contents($path, '[{"time":');
+        $storage->getScore('client', 60);
+        $storage->record('client', 5, 60);
+        self::assertSame([true, true], $locks->getArrayCopy());
+    }
+
+    public function testFileStorageDoesNotLoseScoresAtTheLimitOfEntries(): void
+    {
+        $time = 5000;
+        $storage = new FileStorage($this->tempDir, static function () use (&$time): int {
+            return $time;
+        });
+        $path = fn (string $key): string => $this->tempDir . '/corr_' . \hash('sha256', $key) . '.json';
+
+        // events without a score do not push out others, and do not need a file
+        $storage->record('client', 50, 3600);
+        for ($i = 0; $i < 1100; ++$i) {
+            $storage->record('client', 0, 3600);
+        }
+        self::assertSame(50, $storage->getScore('client', 3600));
+        self::assertSame(0, $storage->record('clean', 0, 3600));
+        self::assertFileDoesNotExist($path('clean'));
+
+        // the same second
+        for ($i = 0; $i < 1100; ++$i) {
+            $storage->record('fast', 1, 3600);
+        }
+        self::assertSame(1100, $storage->getScore('fast', 3600));
+
+        // every second
+        for ($i = 0; $i < 2500; ++$i, ++$time) {
+            $total = $storage->record('slow', 1, 3600);
+        }
+        self::assertSame(2500, $total ?? 0);
+        self::assertLessThan(100_000, \filesize($path('slow')));
+        // half of the events are expired; merged ones count a little longer
+        $time += 3600 - 1250;
+        self::assertEqualsWithDelta(1250, $storage->getScore('slow', 3600), 10);
+        $time += 1250;
+        self::assertSame(0, $storage->getScore('slow', 3600));
+    }
+
+    public function testFileStorageWithAWindowWithoutEnd(): void
+    {
+        $storage = new FileStorage($this->tempDir);
+        self::assertSame(5, $storage->record('client', 5, \PHP_INT_MAX));
+        self::assertSame(10, $storage->record('client', 5, \PHP_INT_MAX));
+        self::assertSame(0, $storage->purge(60));
+        self::assertSame(10, $storage->getScore('client', \PHP_INT_MAX));
+    }
+
+    public function testFileStorageResetWaitsForTheLock(): void
+    {
+        $storage = new FileStorage($this->tempDir);
+        $storage->record('client', 5, 60);
+        $path = $this->tempDir . '/corr_' . \hash('sha256', 'client') . '.json';
+
+        $code = '$h = fopen($argv[1], "rb"); flock($h, LOCK_EX); echo "locked\n"; usleep(300000); clearstatcache(); echo (int) is_file($argv[1]);';
+        $process = \proc_open([\PHP_BINARY, '-r', $code, $path], [1 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($process);
+        self::assertSame("locked\n", \fgets($pipes[1]));
+
+        $storage->reset('client');
+        self::assertSame('1', \stream_get_contents($pipes[1]), 'not removed while another process has the lock');
+        self::assertFileDoesNotExist($path);
+        \proc_close($process);
     }
 }

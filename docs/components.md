@@ -22,8 +22,8 @@ The components can be used independently or together. They do not automatically 
   `SessionCsrfToken` keeps one token per session; call `rotate()` together with `regenerate()`.
 - **Correlation:** `AnomalyTracker` and `CorrelatingPolicy` can track repeated events using configured storage and identity.
   Consider shared addresses, storage lifecycle and availability before enabling correlation-based blocking.
-  If `FileStorage` cannot read or write, the request goes on and the failure is written to the PHP error log; pass
-  `onFailure` to handle it, e.g. to throw. Then repeated events are not counted, so watch for it.
+  If `FileStorage` cannot read, write or remove a file, the request goes on and the failure is written to the PHP error log; pass
+  `onFailure` to handle it, e.g. to throw (it is called without a lock). Then repeated events are not counted, so watch for it.
 - **Encryption:** `SymmetricEncrypter` replaces `openssl_public_encrypt()` where the same trusted application encrypts
   and decrypts; `MigratingDecrypter` migrates existing values. See [Replacing `openssl_public_encrypt()`](crypto.md).
 - **Crypto inventory:** `CryptoScanner` lists places in a PHP project and its Composer files that mention public-key
