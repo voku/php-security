@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace voku\PhpSecurity\Tests\Unit;
 
 use PHPUnit\Framework\Attributes\BackupGlobals;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use voku\PhpSecurity\Correlation\AnomalyTracker;
 use voku\PhpSecurity\Correlation\FileStorage;
 use voku\PhpSecurity\Correlation\InMemoryStorage;
+use voku\PhpSecurity\Detection\Finding;
 use voku\PhpSecurity\Detection\InputSource;
 use voku\PhpSecurity\Detection\IntrusionDetector;
 use voku\PhpSecurity\Detection\Rule\CommandInjectionRule;
@@ -20,6 +22,7 @@ use voku\PhpSecurity\Detection\Rule\TemplateInjectionRule;
 use voku\PhpSecurity\Network\IpAddress;
 use voku\PhpSecurity\Policy\Decision;
 use voku\PhpSecurity\Report\ReportContext;
+use voku\PhpSecurity\Report\SecurityReport;
 use voku\PhpSecurity\Request\RequestInput;
 use voku\PhpSecurity\Sanitization\DataMasker;
 use voku\PhpSecurity\SecurityProfile;
@@ -225,5 +228,29 @@ final class SecurityAuditTest extends TestCase
         $elapsedMs = (\hrtime(true) - $start) / 1_000_000;
 
         self::assertLessThan(200.0, $elapsedMs);
+    }
+
+    #[DataProvider('provideBodiesWhichAreSentAsForm')]
+    public function testReportsDoNotContainABodyWhichWasSentAsForm(string $body, string $secret): void
+    {
+        // e.g. "curl -d" without a content type: PHP makes names out of the JSON
+        \parse_str($body, $post);
+        $result = IntrusionDetector::defaults()->inspectRequest(new RequestInput([[InputSource::Body, $post]]));
+        $report = (string) \json_encode(SecurityReport::create($result, Decision::Report));
+
+        self::assertStringContainsString($secret, (string) \json_encode($post));
+        self::assertNotSame([], \array_filter($result->findings, static fn (Finding $finding): bool => !$finding->location->isKey));
+        self::assertStringContainsString('body.[name]', $report);
+        self::assertStringNotContainsString($secret, $report);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideBodiesWhichAreSentAsForm(): iterable
+    {
+        yield 'JSON' => ['{"password":"hunter2secret","bio":"<a href=javascript:alert(1)>x</a>"}', 'hunter2secret'];
+        yield 'number in a JSON list' => ['{"card":[4111111111111111],"bio":"<a href=<script>alert(1)</script>"}', '4111111111111111'];
+        yield 'text' => ['password: hunter2secret <a href=<script>alert(1)</script>', 'hunter2secret'];
     }
 }

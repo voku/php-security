@@ -362,7 +362,9 @@ final class IntrusionDetectorTest extends TestCase
         self::assertSame('query.a.b.c.d.e.f.g.h.[...]', $loc1->toLogString());
 
         $loc2 = new InputLocation(InputSource::Body, ['dangerous<key>"with\'chars', 'normal']);
-        self::assertSame('body.dangerous?key??with?chars.normal', $loc2->toLogString());
+        self::assertSame('body.[name].[name]', $loc2->toLogString());
+        self::assertSame('body.form.[name].[key]', (new InputLocation(InputSource::Body, ['form', 'a b', 'c'], isKey: true))->toLogString());
+        self::assertSame("body.[name]", (new InputLocation(InputSource::Body, ["name\n"]))->toLogString());
 
         $longSegment = \str_repeat('a', 60);
         $loc3 = new InputLocation(InputSource::Header, [$longSegment]);

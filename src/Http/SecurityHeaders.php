@@ -20,6 +20,7 @@ final readonly class SecurityHeaders
      */
     private function __construct(
         private array $headers,
+        private bool $overwriteByDefault = false,
     ) {
         foreach ($headers as $name => $value) {
             // a token (RFC 9110): after a space or a colon in the name, the rest would be sent as a part of the value
@@ -70,10 +71,12 @@ final readonly class SecurityHeaders
 
     /**
      * @param array<string, string> $headers
+     * @param bool                  $overwriteByDefault true = applyToPsr7() and send() replace existing headers, unless they
+     *                                                  are called with "overwrite: false"
      */
-    public static function custom(array $headers): self
+    public static function custom(array $headers, bool $overwriteByDefault = false): self
     {
-        return new self($headers);
+        return new self($headers, $overwriteByDefault);
     }
 
     public function withFrameOptions(string $value = 'DENY'): self
@@ -108,7 +111,7 @@ final readonly class SecurityHeaders
         $headers = $this->headers;
         $headers[$name] = $value;
 
-        return new self($headers);
+        return new self($headers, $this->overwriteByDefault);
     }
 
     public function without(string ...$names): self
@@ -125,7 +128,7 @@ final readonly class SecurityHeaders
             }
         }
 
-        return new self($headers);
+        return new self($headers, $this->overwriteByDefault);
     }
 
     /**
@@ -136,8 +139,12 @@ final readonly class SecurityHeaders
         return $this->headers;
     }
 
-    public function applyToPsr7(ResponseInterface $response, bool $overwrite = false): ResponseInterface
+    /**
+     * @param bool|null $overwrite null = existing headers are kept, but replaced by the headers of FileResponseHeaders
+     */
+    public function applyToPsr7(ResponseInterface $response, ?bool $overwrite = null): ResponseInterface
     {
+        $overwrite ??= $this->overwriteByDefault;
         foreach ($this->headers as $name => $value) {
             if ($overwrite || !$response->hasHeader($name)) {
                 $response = $response->withHeader($name, $value);
@@ -149,8 +156,10 @@ final readonly class SecurityHeaders
 
     /**
      * Emits the headers using PHP's header() function if headers have not been sent yet.
+     *
+     * @param bool|null $overwrite null = added to existing headers, but the headers of FileResponseHeaders replace them
      */
-    public function send(bool $overwrite = false): void
+    public function send(?bool $overwrite = null): void
     {
         // @codeCoverageIgnoreStart
         if (\PHP_SAPI === 'cli' || \headers_sent()) {
@@ -158,7 +167,7 @@ final readonly class SecurityHeaders
         }
 
         foreach ($this->headers as $name => $value) {
-            \header($name . ': ' . $value, $overwrite);
+            \header($name . ': ' . $value, $overwrite ?? $this->overwriteByDefault);
         }
         // @codeCoverageIgnoreEnd
     }

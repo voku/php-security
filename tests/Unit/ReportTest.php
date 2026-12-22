@@ -101,7 +101,7 @@ final class ReportTest extends TestCase
 
         self::assertCount(1, $writer->lines);
         self::assertStringContainsString('SQL-001', $writer->lines[0]);
-        self::assertStringContainsString('body.field?name', $writer->lines[0]);
+        self::assertStringContainsString('body.[name]', $writer->lines[0]);
         self::assertStringNotContainsString('SECRET', $writer->lines[0]);
         self::assertStringNotContainsString('request-id', $writer->lines[0]);
         self::assertStringNotContainsString('\n', $writer->lines[0]);

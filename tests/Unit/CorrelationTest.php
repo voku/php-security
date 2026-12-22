@@ -133,7 +133,8 @@ final class CorrelationTest extends TestCase
 
     public function testFileStorageCorruptAndExpired(): void
     {
-        $storage = new FileStorage($this->tempDir);
+        $storage = new FileStorage($this->tempDir, onFailure: static function (): void {
+        });
         $key = 'corrupted-user';
         $path = $this->tempDir . '/corr_' . \hash('sha256', $key) . '.json';
 
@@ -300,5 +301,113 @@ final class CorrelationTest extends TestCase
         self::assertSame(0, $storage->getScore('second', 60), 'the identity which was not recorded for the longest time is dropped');
         self::assertSame(7, $storage->getScore('first', 60));
         self::assertSame(1, $storage->getScore('2001:db8::0', 60));
+    }
+
+    public function testFileStorageKeepsTheEventsOfALongerWindow(): void
+    {
+        $time = 5000;
+        $storage = new FileStorage($this->tempDir, static function () use (&$time): int {
+            return $time;
+        });
+        $long = new AnomalyTracker($storage, slidingWindowSeconds: 3600, threshold: 12);
+        $short = new AnomalyTracker($storage, slidingWindowSeconds: 60, threshold: 12);
+
+        $long->track('attacker', CorrelationEvent::AuthFailure, 12);
+        $time += 61;
+
+        // other identities: every 100th event on average removes the expired files
+        for ($i = 0; $i < 2000; ++$i) {
+            $short->track('other' . $i % 5, CorrelationEvent::AuthFailure);
+        }
+        self::assertSame(0, $storage->purge(60));
+        self::assertTrue($long->isBlocked('attacker'));
+
+        // the same identity: the short window does not count the old event, but keeps it
+        self::assertSame(1, $short->track('attacker', CorrelationEvent::AuthFailure, 1)->accumulatedScore);
+        $time += 60;
+        self::assertSame(12, $long->getScore('attacker'));
+
+        $time = 5000 + 3600;
+        self::assertSame(0, $long->getScore('attacker'));
+        self::assertSame(6, $storage->purge());
+    }
+
+    public function testFileStorageReadsFilesWithoutExpiry(): void
+    {
+        $storage = new FileStorage($this->tempDir);
+        \file_put_contents(
+            $this->tempDir . '/corr_' . \hash('sha256', 'old') . '.json',
+            \json_encode([['time' => \time() - 100, 'score' => 3], ['time' => \time() - 10, 'score' => 5]]),
+        );
+
+        self::assertSame(5, $storage->getScore('old', 60));
+        self::assertSame(6, $storage->record('old', 1, 60));
+    }
+
+    public function testFileStorageReportsFailures(): void
+    {
+        /** @var \ArrayObject<int, string> $failures */
+        $failures = new \ArrayObject();
+        $storage = new FileStorage($this->tempDir, onFailure: static function (\RuntimeException $e) use ($failures): void {
+            $failures->append($e->getMessage());
+        });
+        $path = fn (string $key): string => $this->tempDir . '/corr_' . \hash('sha256', $key) . '.json';
+
+        $storage->record('works', 5, 60);
+        $storage->getScore('works', 60);
+        $storage->getScore('unknown', 60);
+        self::assertCount(0, $failures);
+
+        \symlink('/dev/null', $path('link'));
+        $storage->record('link', 5, 60);
+        $storage->getScore('link', 60);
+        \file_put_contents($path('damaged'), '[{"time":');
+        $storage->getScore('damaged', 60);
+        // a directory cannot be opened for writing, also not by root
+        \mkdir($path('directory'));
+        $storage->record('directory', 5, 60);
+        \rmdir($path('directory'));
+        self::assertCount(4, $failures);
+
+        $this->tearDown();
+        $failures->exchangeArray([]);
+        // the request goes on
+        self::assertSame(5, $storage->record('works', 5, 60));
+        self::assertSame(0, $storage->getScore('works', 60));
+        self::assertGreaterThanOrEqual(2, \count($failures));
+        self::assertStringNotContainsString($this->tempDir, \implode(' ', $failures->getArrayCopy()));
+    }
+
+    public function testFileStorageLogsFailuresByDefaultAndCanStopTheRequest(): void
+    {
+        $storage = new FileStorage($this->tempDir);
+        $strict = new FileStorage($this->tempDir, onFailure: static fn (\RuntimeException $e) => throw $e);
+        \rmdir($this->tempDir);
+
+        $log = $this->tempDir . '.log';
+        $before = (string) \ini_set('error_log', $log);
+        try {
+            $storage->record('client', 5, 60);
+            self::assertStringContainsString('php-security: The correlation storage does not work', (string) \file_get_contents($log));
+        } finally {
+            \ini_set('error_log', $before);
+            @\unlink($log);
+        }
+
+        $this->expectException(\RuntimeException::class);
+        $strict->record('client', 5, 60);
+    }
+
+    public function testFileStorageReportsAFullDisk(): void
+    {
+        if (!\is_writable('/dev/full')) {
+            self::markTestSkipped('Needs /dev/full.');
+        }
+
+        $write = new \ReflectionMethod(FileStorage::class, 'writeEvents');
+        $handle = \fopen('/dev/full', 'c+b');
+        self::assertIsResource($handle);
+        self::assertFalse($write->invoke(null, $handle, [['time' => 1, 'score' => 1, 'expires' => 2]]));
+        \fclose($handle);
     }
 }

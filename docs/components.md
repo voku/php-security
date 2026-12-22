@@ -16,11 +16,14 @@ The components can be used independently or together. They do not automatically 
 - **Uploads:** `UploadValidator` checks size, media type, extension and name of one `$_FILES` entry and can use a
   `VirusScanner`. See [Uploads and downloads](#uploads-and-downloads).
 - **Downloads:** `FileResponseHeaders` builds the headers for untrusted files, as attachment or as sandboxed document.
+  They replace headers which are already set.
 - **Session:** `SessionLifecycle::regenerate()` after a login or role change, `SessionLifecycle::destroy()` for the logout
   (both need an active session and throw otherwise).
   `SessionCsrfToken` keeps one token per session; call `rotate()` together with `regenerate()`.
 - **Correlation:** `AnomalyTracker` and `CorrelatingPolicy` can track repeated events using configured storage and identity.
   Consider shared addresses, storage lifecycle and availability before enabling correlation-based blocking.
+  If `FileStorage` cannot read or write, the request goes on and the failure is written to the PHP error log; pass
+  `onFailure` to handle it, e.g. to throw. Then repeated events are not counted, so watch for it.
 - **Encryption:** `SymmetricEncrypter` replaces `openssl_public_encrypt()` where the same trusted application encrypts
   and decrypts; `MigratingDecrypter` migrates existing values. See [Replacing `openssl_public_encrypt()`](crypto.md).
 - **Crypto inventory:** `CryptoScanner` lists places in a PHP project and its Composer files that mention public-key
@@ -48,7 +51,7 @@ if ($rejection !== null) {
 }
 
 // later, for the download
-FileResponseHeaders::attachment($originalName, 'image/png')->send(overwrite: true);
+FileResponseHeaders::attachment($originalName, 'image/png')->send();
 ```
 
 - `validate()` throws `ScanFailed` if the scanner is not reachable, too slow or reports an error. Do not accept the upload

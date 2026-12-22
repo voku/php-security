@@ -76,8 +76,10 @@ or gets another meaning, new fields can be added at any time.
 
 ## Privacy
 
-The inspected values are never part of a report. Names of fields are, with everything besides `A-Z a-z 0-9 _ -` replaced, and
-a field name which triggered a rule itself is shown as `[key]`.
+The inspected values are never part of a report. Names of fields are: a field name which triggered a rule
+itself is shown as `[key]`, and a name with other characters than `A-Z a-z 0-9 _ -` as `[name]`, like all names below it. If
+JSON or text is sent as a form, PHP turns the content of the body into names. A secret which is used as a name and only has
+these characters is still shown (up to 40 characters).
 
 Everything else is opt-in via `ReportContext`: the client IP, a request ID and your own `attributes`. The attributes are
 reported as they are, so do not put raw input or full URLs in there (password reset links, tokens, ...).

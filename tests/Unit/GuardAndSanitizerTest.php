@@ -175,7 +175,13 @@ final class GuardAndSanitizerTest extends TestCase
         $sanitizer = new InvisibleCharacterSanitizer();
 
         self::assertSame('abcd', $sanitizer->sanitize("a\0b\u{202E}c\u{FEFF}\u{200B}\x07d")->value);
-        foreach (["a\tb\r\n", '👨‍👩‍👧', 'می‌خواهم', 'ä€😀'] as $text) {
+        // marks for the direction, soft hyphen, and "hi" as tag characters: alone and behind a flag
+        self::assertSame('ab', $sanitizer->sanitize("a\u{200E}\u{200F}\u{061C}\u{AD}\u{180E}b")->value);
+        self::assertSame('ab', $sanitizer->sanitize("a\u{E0001}\u{E0068}\u{E0069}\u{E007F}b")->value);
+        self::assertSame("\u{1F3F4}", $sanitizer->sanitize("\u{1F3F4}\u{E0068}\u{E0069}\u{E007F}")->value);
+        $wales = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}";
+        self::assertSame($wales, $sanitizer->sanitize($wales . "\u{E0068}\u{E0069}")->value);
+        foreach ([$wales, "\u{2764}\u{FE0F}", "a\tb\r\n", '👨‍👩‍👧', 'می‌خواهم', 'ä€😀'] as $text) {
             self::assertFalse($sanitizer->sanitize($text)->wasModified, $text);
         }
 
