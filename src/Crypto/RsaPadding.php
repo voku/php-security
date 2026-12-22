@@ -6,7 +6,7 @@ namespace voku\PhpSecurity\Crypto;
 
 enum RsaPadding
 {
-    /** `OPENSSL_PKCS1_OAEP_PADDING`: OAEP with SHA-1 and MGF1-SHA-1, what `openssl_public_encrypt()` writes. */
+    /** `OPENSSL_PKCS1_OAEP_PADDING`: OAEP with SHA-1 and MGF1-SHA-1, what `openssl_public_encrypt()` writes by default. */
     case Oaep;
 
     /**

@@ -20,7 +20,7 @@ final readonly class CryptoScanner
 {
     private const string KEY_FILE = '/(?:\.(?:pem|key|crt|cer|der|p8|p12|pfx|jks|keystore|pub|asc|gpg)|(?:^|\/)id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?)$/i';
 
-    private const string SECRET_FILE = '/(?:^|\/)(?:\.env(?:\.[^\/]*)?|auth\.json|\.npmrc|\.netrc|[^\/]*\.tfvars(?:\.json)?|[^\/]*\.tfstate(?:\.backup)?|\.my\.cnf|service-account[^\/]*\.json|credentials|secrets?\.(?:env|php)|(?:[^\/]*[._-])?(?:credentials?|secrets?|passwords?)(?:[._-][^\/]*)?\.(?:ya?ml|json|ini|conf|cnf|xml|toml|neon)(?:\.dist)?)$/i';
+    private const string SECRET_FILE = '/(?:^|\/)(?:\.env(?:\.[^\/]*)?|auth\.json|\.npmrc|\.netrc|[^\/]*\.tfvars(?:\.json)?|[^\/]*\.tfstate(?:\.backup)?|\.my\.cnf|service-account[^\/]*\.json|credentials|secrets?\.(?:env|php[3-8]?)|secrets?|passwords?|credential|(?:[^\/]*[._-])?(?:credentials?|secrets?|passwords?)(?:[._-][^\/]*)?\.(?:ya?ml|json|ini|conf|cnf|xml|toml|neon)(?:\.dist)?)$/i';
 
     private const string TEXT_FILE = '/\.(?:php[3-8]?|phtml|inc|module|install|theme|twig|ya?ml|neon|xml|ini|conf|cnf|json|toml|sh)(?:\.dist)?$|(?:^|\/)(?:Dockerfile[^\/]*|\.htaccess)$/i';
 
@@ -36,7 +36,7 @@ final readonly class CryptoScanner
     /** An algorithm name alone on a line also looks like Base64. */
     private const string ALGORITHM_ONLY = '/^[\s\'",;]*+(?:[RPE]S[0-9]{3}K?|EdDSA|Ed25519|X25519|RSA|DSA|ECDSA|ECDHE?|OAEP)[\s\'",;]*+$/';
 
-    private const string PHP_START = '/^(?:#![^\n]*php|\s*<\?php)/i';
+    private const string PHP_START = '/^(?:\xEF\xBB\xBF)?(?:#![^\n]*php|\s*<\?(?:php|=))/i';
 
     private const int MAX_LINE_BYTES = 4000;
 
@@ -239,12 +239,13 @@ final readonly class CryptoScanner
 
     private static function isPhpWithoutExtension(string $name, string $absolute): bool
     {
-        if (\str_contains($name, '.') || !\is_readable($absolute)) {
+        if (\str_contains($name, '.')) {
             return false;
         }
-        $start = \file_get_contents($absolute, false, null, 0, 256);
+        $start = \is_readable($absolute) ? \file_get_contents($absolute, false, null, 0, 256) : false;
 
-        return $start !== false && \preg_match(self::PHP_START, $start) === 1;
+        // unknown if it cannot be read: true, so that it is reported as not examined
+        return $start === false || \preg_match(self::PHP_START, $start) === 1;
     }
 
     private static function notExamined(string $file, ?int $line, string $term, string $hint, bool $testOrExample): CryptoCandidate

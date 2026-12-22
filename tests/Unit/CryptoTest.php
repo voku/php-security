@@ -358,6 +358,35 @@ final class CryptoTest extends TestCase
         self::assertFalse(\openssl_error_string());
     }
 
+    public function testEncryptedRsaKeyWithoutAPassphraseDoesNotWaitForInput(): void
+    {
+        self::assertTrue(\openssl_pkey_export(self::rsaKey(), $pem, 'pass phrase'));
+        self::assertIsString($pem);
+        $file = \tempnam(\sys_get_temp_dir(), 'key');
+        self::assertIsString($file);
+        \file_put_contents($file, $pem);
+
+        // a separate process, because it would wait forever; its input stays open
+        $code = 'require $argv[1]; require $argv[2]; require $argv[3];'
+            . 'try { new voku\PhpSecurity\Crypto\RsaPrivateKeyDecryptor((string) file_get_contents($argv[4])); } catch (InvalidArgumentException) { echo "rejected"; }';
+        $source = \dirname(__DIR__, 2) . '/src/Crypto/';
+        $process = \proc_open(
+            [\PHP_BINARY, '-r', $code, $source . 'LegacyDecryptor.php', $source . 'RsaPadding.php', $source . 'RsaPrivateKeyDecryptor.php', $file],
+            [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $read = [$pipes[1]];
+        $none = null;
+        $ready = \stream_select($read, $none, $none, 10);
+        $output = $ready === 1 ? \stream_get_contents($pipes[1]) : 'waits';
+        \proc_terminate($process);
+        \proc_close($process);
+        \unlink($file);
+
+        self::assertSame('rejected', $output);
+    }
+
     public function testInvalidRsaKeyIsRejected(): void
     {
         $this->expectException(\InvalidArgumentException::class);

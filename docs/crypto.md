@@ -68,12 +68,12 @@ $decrypted = $reader->decrypt($row['iban'], "users.iban:{$row['id']}");
 ```
 
 `RsaPrivateKeyDecryptor` expects Base64-encoded values with OAEP padding (SHA-1 and MGF1-SHA-1, which is what
-`openssl_public_encrypt()` writes; values with OAEP-SHA-256 from other tools need an own `LegacyDecryptor`). Pass `base64: false` for raw binary columns.
+`openssl_public_encrypt()` writes by default; values with OAEP-SHA-256 from other tools need an own `LegacyDecryptor`). Pass `base64: false` for raw binary columns.
 For values written without a padding argument, pass `padding: RsaPadding::Pkcs1v15Insecure`; the name is deliberate.
 
 With PKCS#1 v1.5, current OpenSSL versions usually do not report a corrupted or forged value: they return random bytes
 instead (implicit rejection, a defence against Bleichenbacher's attack). In the Wycheproof test vectors, 20 of 25
-invalid ciphertexts "decrypt" this way. **With the wrong private key or padding, every value does**, and the batch would
+invalid ciphertexts "decrypt" this way. **With the wrong private key or padding, almost every value does**, and the batch would
 replace the whole column with random bytes. So this padding requires a check that recognises your real data:
 
 ```php
@@ -105,7 +105,7 @@ Then, in order:
    without the reader.
 3. When no instance writes the old format anymore, make a backup of the column, and read some values whose content you know
    with `$reader->decrypt()`. This finds a wrong key or padding before anything is written. Then re-encrypt existing values
-   in a batch job:
+   in a batch job. Protect the backup, and delete it when the migrated values are checked: it holds the old RSA values.
 
    ```php
    $failedIds = [];
@@ -176,7 +176,8 @@ decrypt.
 - Values are decrypted in memory; PHP cannot reliably erase strings afterwards.
 - Encryption does not hide the length of the plaintext.
 - An older value of the same row is still valid: whoever can write the database can put back, for example, a previous bank account.
-  Where this matters, add a version which they cannot change to the context.
+  Where this matters, add a version which they cannot change to the context. For existing
+  values, `decrypt()` with the old context and `encrypt()` with the new one; `reencrypt()` uses the same context for both.
 - `print_r()`, `var_dump()` and `dump()` do not show keys. `Decrypted` holds the plaintext in a public property: do not pass it to
   `var_export()`, `json_encode()` or `dump()`.
 - A `Keyring` loaded into a compromised process does not protect anything. Restrict who can read the keys.

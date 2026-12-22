@@ -7,7 +7,8 @@ namespace voku\PhpSecurity\Crypto\Inventory;
 /**
  * First-pass patterns for PHP projects. A match is a place to read, never a finding. Patterns are matched per line, so a
  * function name at the end of a line counts as a call: its parenthesis can follow on the next line. So does one before a
- * comment, a quote (callable string) or "as" (alias). PHP ignores the case of function names.
+ * comment, a quote (callable string) or "as" (alias). PHP ignores the case of function names; without
+ * a parenthesis, names in capitals are constants.
  *
  * Adapted for PHP from the pattern list of Factory AI's migrate-post-quantum skill (MIT, see NOTICE.md).
  */
@@ -87,7 +88,7 @@ final class CryptoPatterns
             'id' => 'crypto-api',
             'family' => 'unknown',
             'hint' => 'Cryptographic API: read the call to find the algorithm',
-            'regex' => '/(?<![A-Za-z0-9_])(?:(?i:(?:openssl|sodium_crypto)_[a-z0-9_]++)\s*+\(|(?:openssl|sodium_crypto)_[a-z0-9_]++(?:\s*+$|(?=\s*+(?:[\'"#]|\/[*\/]|as\s))))|phpseclib|ParagonIE\\\\|Defuse\\\\Crypto|Lcobucci\\\\JWT|Firebase\\\\JWT|OneLogin\\\\Saml2|Jose\\\\Component/',
+            'regex' => '/(?<![A-Za-z0-9_])(?:(?i:(?:openssl|sodium_crypto)_[a-z0-9_]++)\s*+\(|(?!OPENSSL_|SODIUM_)(?i:(?:openssl|sodium_crypto)_[a-z0-9_]++)(?:\s*+$|(?=\s*+(?:[\'"#]|\/[*\/]|as(?:\s|$)))))|phpseclib|ParagonIE\\\\|Defuse\\\\Crypto|Lcobucci\\\\JWT|Firebase\\\\JWT|OneLogin\\\\Saml2|Jose\\\\Component/',
         ],
     ];
 

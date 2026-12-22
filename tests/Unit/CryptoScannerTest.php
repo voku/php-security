@@ -254,10 +254,13 @@ final class CryptoScannerTest extends TestCase
             'openssl_verify // hunter2',
             '($a, $b, $c);',
             '$padding = OPENSSL_PKCS1_PADDING;',
+            "\$f = 'OpenSSL_Sign';",
+            'use function OpenSSL_Sign as',
+            '$x = OPENSSL_CIPHER_AES_128_CBC // hunter2',
         ])]);
 
         $lines = static fn (string $pattern): array => \array_map(static fn (CryptoCandidate $c): ?int => $c->line, $result->byPattern($pattern));
-        self::assertSame([2, 3, 4, 5, 6, 7], $lines('crypto-api'));
+        self::assertSame([2, 3, 4, 5, 6, 7, 10, 11], $lines('crypto-api'));
         self::assertSame([3, 9], $lines('rsa'));
         self::assertSame([6], $lines('ecdh'));
         self::assertStringNotContainsString('hunter2', \json_encode($result->toArray(), \JSON_THROW_ON_ERROR));
@@ -269,12 +272,33 @@ final class CryptoScannerTest extends TestCase
             'bin/console' => "#!/usr/bin/env php\n<?php\nopenssl_sign(\$a, \$b, \$c);\n",
             'old.php5' => "<?php\nopenssl_sign(\$a, \$b, \$c);\n",
             'plain' => "<?php openssl_sign(\$a, \$b, \$c);\n",
+            'short' => "\xEF\xBB\xBF<?= openssl_sign(\$a, \$b, \$c);\n",
             'LICENSE' => "openssl_sign(\n",
             'run' => "#!/bin/bash\nopenssl_sign(\n",
         ]);
 
-        self::assertSame(['bin/console', 'old.php5', 'plain'], \array_map(static fn (CryptoCandidate $c): string => $c->file, $result->candidates));
-        self::assertSame(3, $result->filesScanned);
+        self::assertSame(['bin/console', 'old.php5', 'plain', 'short'], \array_map(static fn (CryptoCandidate $c): string => $c->file, $result->candidates));
+        self::assertSame(4, $result->filesScanned);
+    }
+
+    public function testSecretFilesWithUnusualNamesAreNotOpened(): void
+    {
+        $content = "<?php openssl_sign(\$a, \$b, \$c);\n";
+        $result = $this->scan(['secrets.php5' => $content, 'config/secrets' => $content, 'passwords' => $content]);
+
+        self::assertSame(['secret-file', 'secret-file', 'secret-file'], \array_map(static fn (CryptoCandidate $c): string => $c->pattern, $result->candidates));
+        self::assertSame(0, $result->filesScanned);
+    }
+
+    public function testUnreadableFilesWithoutExtensionAreReported(): void
+    {
+        if (\function_exists('posix_geteuid') && \posix_geteuid() === 0) {
+            self::markTestSkipped('Permissions are not enforced for root.');
+        }
+        $root = $this->tree(['console' => '<?php']);
+        \chmod($root . '/console', 0);
+
+        self::assertSame(['not-examined'], self::patternsIn((new CryptoScanner())->scan($root), 'console'));
     }
 
     public function testLineNumbersWithMultibyteCharacters(): void

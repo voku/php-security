@@ -15,9 +15,10 @@ Changes:
 
 - Security: with PKCS#1 v1.5 padding and a wrong key or padding, OpenSSL returns random bytes instead of an error, and
   `reencrypt()` stored them as genuine values. Now a check of the plaintext is required
+- Fix: `RsaPrivateKeyDecryptor` does not wait for input anymore if the key is encrypted and no passphrase was passed
 - Security: `var_export()`, array casts and `dump()` do not show the bytes of an `EncryptionKey` anymore
 - `CryptoScanner` finds functions in any case, before a comment, in quotes and with an alias, reads `.php3` to `.php8` and PHP files
-  without an extension such as `bin/console`, and does not count a line twice after characters such as "Å"
+  without an extension such as `bin/console`, does not open `secrets.php5` or `passwords`, and does not count a line twice after characters such as "Å"
 - Documentation: leaked keys, older values of the same row, copied legacy values, PKCS#1 v1.5 and OpenSSL versions, backups
 
 ## 0.2.1

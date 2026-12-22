@@ -9,7 +9,7 @@ namespace voku\PhpSecurity\Crypto;
  *
  * With PKCS#1 v1.5 padding, current OpenSSL versions do not report invalid padding: they return a random-looking
  * plaintext instead ("implicit rejection", a defence against Bleichenbacher's attack). A corrupted or forged value then
- * "decrypts" successfully, and with the wrong key or padding every value does. So this padding needs a `$plaintextCheck`
+ * "decrypts" successfully, and with the wrong key or padding almost every value does. So this padding needs a `$plaintextCheck`
  * that recognises your real data (format, length, charset): such values are rejected instead of being migrated as garbage.
  *
  * OpenSSL builds without implicit rejection show whether the padding is valid, which lets an attacker who can try many
@@ -48,7 +48,8 @@ final readonly class RsaPrivateKeyDecryptor implements LegacyDecryptor
 
         $key = $privateKey instanceof \OpenSSLAsymmetricKey
             ? $privateKey
-            : \openssl_pkey_get_private($privateKey, $passphrase);
+            // with null, OpenSSL asks for the passphrase of an encrypted key on the terminal and waits
+            : \openssl_pkey_get_private($privateKey, $passphrase ?? '');
         $details = $key === false ? false : \openssl_pkey_get_details($key);
         self::clearOpenSslErrors();
         if ($key === false || $details === false) {
