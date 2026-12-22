@@ -766,4 +766,18 @@ final class DataMaskerTest extends TestCase
         self::assertSame($keys . 'password]=XXX&a[b]=1', $masker->mask($keys . 'password]=secret1&a[b]=1'));
         self::assertSame('a%5B' . \str_repeat('b%5D%5B', 100) . 'password%5D=XXX', $masker->mask('a%5B' . \str_repeat('b%5D%5B', 100) . 'password%5D=secret1'));
     }
+
+    public function testOwnKeysWithSpecialCharactersAreMasked(): void
+    {
+        self::assertSame('credentials[pin]=XXX', (new DataMasker(['credentials[pin]']))->mask('credentials[pin]=secret1'));
+        self::assertSame('credentials%5Bpin%5D=XXX', (new DataMasker(['credentials%5Bpin%5D']))->mask('credentials%5Bpin%5D=secret1'));
+
+        // also if another key is a part of it
+        foreach (['secret.value', 'secret value', "secret\u{fc}"] as $key) {
+            $masker = new DataMasker(['secret', $key]);
+            self::assertSame($key . '="XXX"', $masker->mask($key . '="secret1"'));
+            self::assertSame($key . "='XXX'", $masker->mask($key . "='secret1'"));
+            self::assertSame('{"cmd":"' . $key . '=\\"XXX\\""}', $masker->mask('{"cmd":"' . $key . '=\\"secret1\\""}'));
+        }
+    }
 }
