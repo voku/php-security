@@ -6,7 +6,8 @@ namespace voku\PhpSecurity\Crypto\Inventory;
 
 /**
  * First-pass patterns for PHP projects. A match is a place to read, never a finding. Patterns are matched per line, so a
- * function name at the end of a line counts as a call: its parenthesis can follow on the next line.
+ * function name at the end of a line counts as a call: its parenthesis can follow on the next line. So does one before a
+ * comment, a quote (callable string) or "as" (alias). PHP ignores the case of function names.
  *
  * Adapted for PHP from the pattern list of Factory AI's migrate-post-quantum skill (MIT, see NOTICE.md).
  */
@@ -20,7 +21,7 @@ final class CryptoPatterns
             'id' => 'rsa',
             'family' => 'RSA',
             'hint' => 'RSA encryption or signature: find what it protects and who reads it',
-            'regex' => '/(?<![A-Za-z0-9])(?:RSA|Rsa|rsa)(?![a-z])|(?<![A-Za-z0-9])[RP]S(?:256|384|512)(?![A-Za-z0-9])|PKCS1|OAEP|openssl_(?:public|private)_(?:en|de)crypt|openssl_(?:seal|open)(?![a-z_])/',
+            'regex' => '/(?<![A-Za-z0-9])(?:RSA|Rsa|rsa)(?![a-z])|(?<![A-Za-z0-9])[RP]S(?:256|384|512)(?![A-Za-z0-9])|PKCS1|OAEP|(?i:openssl_(?:(?:public|private)_(?:en|de)crypt|(?:seal|open)(?![a-z_])))/',
         ],
         [
             'id' => 'ecdsa',
@@ -32,13 +33,13 @@ final class CryptoPatterns
             'id' => 'ecdh',
             'family' => 'ECDH',
             'hint' => 'Key agreement or sealed box (X25519/ECDH): find what is encrypted and where it goes',
-            'regex' => '/ECDHE?(?![A-Za-z])|ecdh|(?<![A-Za-z0-9])[Xx]25519(?!MLKEM|Kyber)|[Cc]urve25519|(?<![A-Za-z0-9])[Xx]448(?![0-9])|sodium_crypto_(?:box|kx|scalarmult)(?![a-z])|openssl_pkey_derive/',
+            'regex' => '/ECDHE?(?![A-Za-z])|ecdh|(?<![A-Za-z0-9])[Xx]25519(?!MLKEM|Kyber)|[Cc]urve25519|(?<![A-Za-z0-9])[Xx]448(?![0-9])|(?i:sodium_crypto_(?:box|kx|scalarmult)(?![a-z])|openssl_pkey_derive)/',
         ],
         [
             'id' => 'eddsa',
             'family' => 'EdDSA',
             'hint' => 'Ed25519/EdDSA signature: find what verifies it and how long it must be trusted',
-            'regex' => '/[Ee][Dd]25519|EdDSA|Eddsa|eddsa|(?<![A-Za-z0-9])[Ee]d448|sodium_crypto_sign(?![a-z])/',
+            'regex' => '/[Ee][Dd]25519|EdDSA|Eddsa|eddsa|(?<![A-Za-z0-9])[Ee]d448|(?i:sodium_crypto_sign(?![a-z]))/',
         ],
         [
             'id' => 'dsa',
@@ -56,7 +57,7 @@ final class CryptoPatterns
             'id' => 'post-quantum',
             'family' => 'post-quantum',
             'hint' => 'Post-quantum or hybrid algorithm: record it as already migrated, after checking it is used',
-            'regex' => '/ML-?KEM|[Mm]lkem|MLKEM|[Kk]yber|ML-?DSA|[Mm]ldsa|MLDSA|[Dd]ilithium|SLH-?DSA|[Ss]lhdsa|SPHINCS|[Ss]phincs|sntrup761|(?<![A-Za-z])XMSS|(?<![A-Za-z])LMS(?![A-Za-z])|sodium_crypto_kem_|(?<![A-Za-z])[Xx]-?[Ww]ing(?![a-z])|pqcrypto/',
+            'regex' => '/ML-?KEM|[Mm]lkem|MLKEM|[Kk]yber|ML-?DSA|[Mm]ldsa|MLDSA|[Dd]ilithium|SLH-?DSA|[Ss]lhdsa|SPHINCS|[Ss]phincs|sntrup761|(?<![A-Za-z])XMSS|(?<![A-Za-z])LMS(?![A-Za-z])|(?i:sodium_crypto_kem_)|(?<![A-Za-z])[Xx]-?[Ww]ing(?![a-z])|pqcrypto/',
         ],
         [
             'id' => 'token-signing',
@@ -74,7 +75,7 @@ final class CryptoPatterns
             'id' => 'mail-signing',
             'family' => 'unknown',
             'hint' => 'Mail signing or encryption (DKIM, S/MIME, PGP): find the key type',
-            'regex' => '/DKIM|[Dd]kim|S\/MIME|SMime|openssl_pkcs7_|openssl_cms_|gnupg_|Crypt_GPG/',
+            'regex' => '/DKIM|[Dd]kim|S\/MIME|SMime|(?i:openssl_pkcs7_|openssl_cms_)|gnupg_|Crypt_GPG/',
         ],
         [
             'id' => 'tls-config',
@@ -86,7 +87,7 @@ final class CryptoPatterns
             'id' => 'crypto-api',
             'family' => 'unknown',
             'hint' => 'Cryptographic API: read the call to find the algorithm',
-            'regex' => '/(?<![A-Za-z0-9_])openssl_[a-z0-9_]+\s*(?:\(|$)|(?<![A-Za-z0-9_])sodium_crypto_[a-z0-9_]+\s*(?:\(|$)|phpseclib|ParagonIE\\\\|Defuse\\\\Crypto|Lcobucci\\\\JWT|Firebase\\\\JWT|OneLogin\\\\Saml2|Jose\\\\Component/',
+            'regex' => '/(?<![A-Za-z0-9_])(?:(?i:(?:openssl|sodium_crypto)_[a-z0-9_]++)\s*+\(|(?:openssl|sodium_crypto)_[a-z0-9_]++(?:\s*+$|(?=\s*+(?:[\'"#]|\/[*\/]|as\s))))|phpseclib|ParagonIE\\\\|Defuse\\\\Crypto|Lcobucci\\\\JWT|Firebase\\\\JWT|OneLogin\\\\Saml2|Jose\\\\Component/',
         ],
     ];
 

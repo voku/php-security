@@ -8,7 +8,7 @@ namespace voku\PhpSecurity\Crypto;
  * A 256-bit key for {@see SymmetricEncrypter}, identified by an ID that is stored with every value it encrypts.
  *
  * Keep keys in a secret store or environment, not in the database next to the data. Never reuse a key ID for a
- * different key.
+ * different key. The bytes must be random: use {@see generate()}, never a passphrase or a hash of one.
  */
 final readonly class EncryptionKey
 {
@@ -18,7 +18,8 @@ final readonly class EncryptionKey
 
     public string $id;
 
-    private string $bytes;
+    /** Hides the bytes from var_export(), array casts and dump(), which do not use __debugInfo(). */
+    private \SensitiveParameterValue $bytes;
 
     public function __construct(string $id, #[\SensitiveParameter] string $bytes)
     {
@@ -30,7 +31,7 @@ final readonly class EncryptionKey
         }
 
         $this->id = $id;
-        $this->bytes = $bytes;
+        $this->bytes = new \SensitiveParameterValue($bytes);
     }
 
     public static function generate(string $id): self
@@ -56,7 +57,7 @@ final readonly class EncryptionKey
      */
     public function toBase64(): string
     {
-        return \base64_encode($this->bytes);
+        return \base64_encode($this->bytes());
     }
 
     /**
@@ -64,7 +65,12 @@ final readonly class EncryptionKey
      */
     public function bytes(): string
     {
-        return $this->bytes;
+        $bytes = $this->bytes->getValue();
+        if (!\is_string($bytes)) {
+            throw new \LogicException('The key is not a string.');
+        }
+
+        return $bytes;
     }
 
     /**

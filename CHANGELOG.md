@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0
+
+After a second review of the encryption. The format did not change: all `psec1.` values stay readable.
+
+**Upgrading:**
+
+- `encrypt()`, `decrypt()` and `reencrypt()` of `SymmetricEncrypter` and `MigratingDecrypter` need a context. Pass `''` for
+  values which were encrypted without one; it is still the same value
+- `RsaPrivateKeyDecryptor` needs a `plaintextCheck` for `RsaPadding::Pkcs1v15Insecure`, and does not accept public or other keys
+- `Decrypted` cannot be serialized
+
+Changes:
+
+- Security: with PKCS#1 v1.5 padding and a wrong key or padding, OpenSSL returns random bytes instead of an error, and
+  `reencrypt()` stored them as genuine values. Now a check of the plaintext is required
+- Security: `var_export()`, array casts and `dump()` do not show the bytes of an `EncryptionKey` anymore
+- `CryptoScanner` finds functions in any case, before a comment, in quotes and with an alias, reads `.php3` to `.php8` and PHP files
+  without an extension such as `bin/console`, and does not count a line twice after characters such as "Å"
+- Documentation: leaked keys, older values of the same row, copied legacy values, PKCS#1 v1.5 and OpenSSL versions, backups
+
 ## 0.2.1
 
 Only `FileStorage` changed, after an independent review of it.

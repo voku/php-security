@@ -50,7 +50,7 @@ candidates come from `composer.json` and `composer.lock`. `vendor/` is skipped; 
 **Close the gaps.** Each `not-examined` candidate is a directory, file, line or rest of a file that the scanner skipped (not
 accessible, too large, too long, binary, invalid JSON, or more matches than the limit). Search it for the same terms without printing whole
 lines, raise the limits (`maxFileBytes`, `maxPerPattern`), or list it as not covered in the result. Symlinks and other
-file types are not listed at all.
+file types are not listed at all; files without an extension are read if they start like PHP (`bin/console`).
 
 Then search for the application's own wrappers (`Crypto`, `Security`, `Signer`, `Jwt`, `Token`, `Keys`, `Tls` in file
 and class names) and read them in full. The scanner cannot see an algorithm chosen by a variable.
@@ -141,7 +141,7 @@ Say which one you used.
 | Use | Next step in PHP | Approach |
 |---|---|---|
 | `openssl_public_encrypt` where the code that encrypts may also decrypt (one trust boundary; not a web process that only encrypts for a separate worker) | `SymmetricEncrypter` for new values, `MigratingDecrypter` + batch `reencrypt()` for old ones; see `docs/crypto.md` | `retire` the asymmetric use |
-| PKCS#1 v1.5 padding (no padding argument) | Urgent independently of quantum: padding-oracle attacks. Same migration; read old values with `RsaPadding::Pkcs1v15Insecure` and a `plaintextCheck` | `retire` |
+| PKCS#1 v1.5 padding (no padding argument) | Urgent independently of quantum: padding-oracle attacks. Same migration; read old values with `RsaPadding::Pkcs1v15Insecure` and a strict `plaintextCheck`, never for values from a request, and with a backup | `retire` |
 | Public-key encryption between different parties or trust boundaries | A standard hybrid KEM (X-Wing / ML-KEM) through a maintained library or format (`age` for files); PHP 8.6 Sodium KEM functions or `paragonie/pqcrypto_compat` once its status allows. Readers first | `add_pq_alongside_classical` or `wait_for_ecosystem` |
 | Sealed boxes, `sodium_crypto_kx` | Same as above: no drop-in post-quantum sealed box; do not build one | `wait_for_ecosystem` |
 | JWT / OAuth / OIDC signing | Make the algorithm and key set configurable; explicit allowlist; publish the new key next to the old, verifiers accept both, then switch the signer; retire the old key after the longest token lifetime. ML-DSA for JOSE needs library and IdP support: check, do not assume | `add_pq_alongside_classical` or `wait_for_ecosystem` |

@@ -13,7 +13,8 @@ namespace voku\PhpSecurity\Crypto\Inventory;
  * matched term, never the rest of the line. A private key block inside a scanned file is reported by location only.
  *
  * Content of a supported file type that was skipped is reported as `not-examined`, so a gap is never silent. Symlinks,
- * other file types and ignored directories are not followed or listed.
+ * other file types and ignored directories are not followed or listed. A file without an extension is read if it starts
+ * like a PHP file, e.g. `bin/console`.
  */
 final readonly class CryptoScanner
 {
@@ -21,7 +22,7 @@ final readonly class CryptoScanner
 
     private const string SECRET_FILE = '/(?:^|\/)(?:\.env(?:\.[^\/]*)?|auth\.json|\.npmrc|\.netrc|[^\/]*\.tfvars(?:\.json)?|[^\/]*\.tfstate(?:\.backup)?|\.my\.cnf|service-account[^\/]*\.json|credentials|secrets?\.(?:env|php)|(?:[^\/]*[._-])?(?:credentials?|secrets?|passwords?)(?:[._-][^\/]*)?\.(?:ya?ml|json|ini|conf|cnf|xml|toml|neon)(?:\.dist)?)$/i';
 
-    private const string TEXT_FILE = '/\.(?:php|phtml|inc|module|install|theme|twig|ya?ml|neon|xml|ini|conf|cnf|json|toml|sh)(?:\.dist)?$|(?:^|\/)(?:Dockerfile[^\/]*|\.htaccess)$/i';
+    private const string TEXT_FILE = '/\.(?:php[3-8]?|phtml|inc|module|install|theme|twig|ya?ml|neon|xml|ini|conf|cnf|json|toml|sh)(?:\.dist)?$|(?:^|\/)(?:Dockerfile[^\/]*|\.htaccess)$/i';
 
     private const string TEST_PATH = '/(?:^|\/)(?:tests?|Tests?|spec|fixtures?|Fixtures?|examples?|docs?)\//';
 
@@ -31,6 +32,11 @@ final readonly class CryptoScanner
 
     /** Base64 or an encryption header, optionally quoted, commented or concatenated; also matches empty lines. */
     private const string PRIVATE_KEY_BODY = '/^[\s\'".*#\/]*+(?:(?:Proc-Type|DEK-Info|Version|Comment):.*|[A-Za-z0-9+\/=]*+(?:\\\\[rn])*+[\s\'".,;\\\\]*+)$/';
+
+    /** An algorithm name alone on a line also looks like Base64. */
+    private const string ALGORITHM_ONLY = '/^[\s\'",;]*+(?:[RPE]S[0-9]{3}K?|EdDSA|Ed25519|X25519|RSA|DSA|ECDSA|ECDHE?|OAEP)[\s\'",;]*+$/';
+
+    private const string PHP_START = '/^(?:#![^\n]*php|\s*<\?php)/i';
 
     private const int MAX_LINE_BYTES = 4000;
 
@@ -77,7 +83,7 @@ final readonly class CryptoScanner
                 continue;
             }
             $isComposer = $name === 'composer.json' || $name === 'composer.lock';
-            if (!$isComposer && \preg_match(self::TEXT_FILE, $relative) !== 1) {
+            if (!$isComposer && \preg_match(self::TEXT_FILE, $relative) !== 1 && !self::isPhpWithoutExtension($name, $absolute)) {
                 continue;
             }
 
@@ -159,7 +165,7 @@ final readonly class CryptoScanner
         $counts = [];
         $inPrivateKey = false;
 
-        $lines = \preg_split('/\R/', $content);
+        $lines = \preg_split('/\r\n|\n|\r/', $content);
         if ($lines === false) {
             return [self::notExamined($file, null, \basename($file), 'Not examined: the file cannot be split into lines', $testOrExample)];
         }
@@ -206,26 +212,39 @@ final readonly class CryptoScanner
                 $source = \preg_match(self::PRIVATE_KEY_BODY, $before) === 1 ? '' : $before . ' ';
                 $line = \substr($line, $end[0][1] + \strlen($end[0][0]));
             } elseif (\preg_match(self::PRIVATE_KEY_BODY, $line) === 1) {
-                return ['', false, true];
+                return [\preg_match(self::ALGORITHM_ONLY, $line) === 1 ? $line : '', false, true];
             }
             // otherwise the marker was only mentioned, e.g. in a comment, or the block has no end: do not hide the code
         }
 
         $begins = false;
-        while (\preg_match(self::PRIVATE_KEY_BEGIN, $line, $begin, \PREG_OFFSET_CAPTURE) === 1) {
+        $offset = 0;
+        while (\preg_match(self::PRIVATE_KEY_BEGIN, $line, $begin, \PREG_OFFSET_CAPTURE, $offset) === 1) {
             $begins = true;
-            $source .= \substr($line, 0, $begin[0][1]) . ' ';
-            $line = \substr($line, $begin[0][1] + \strlen($begin[0][0]));
-            if (\preg_match(self::PRIVATE_KEY_END, $line, $end, \PREG_OFFSET_CAPTURE) !== 1) {
-                return [$source . (\preg_match(self::PRIVATE_KEY_BODY, $line) === 1 ? '' : $line), true, true];
+            $source .= \substr($line, $offset, $begin[0][1] - $offset) . ' ';
+            $offset = $begin[0][1] + \strlen($begin[0][0]);
+            if (\preg_match(self::PRIVATE_KEY_END, $line, $end, \PREG_OFFSET_CAPTURE, $offset) !== 1) {
+                $rest = \substr($line, $offset);
+
+                return [$source . (\preg_match(self::PRIVATE_KEY_BODY, $rest) === 1 ? '' : $rest), true, true];
             }
-            $between = \substr($line, 0, $end[0][1]);
+            $between = \substr($line, $offset, $end[0][1] - $offset);
             // key text holds no parenthesis: this is code between two mentioned markers
             $source .= \str_contains($between, '(') ? $between . ' ' : '';
-            $line = \substr($line, $end[0][1] + \strlen($end[0][0]));
+            $offset = $end[0][1] + \strlen($end[0][0]);
         }
 
-        return [$source . $line, $begins, false];
+        return [$source . \substr($line, $offset), $begins, false];
+    }
+
+    private static function isPhpWithoutExtension(string $name, string $absolute): bool
+    {
+        if (\str_contains($name, '.') || !\is_readable($absolute)) {
+            return false;
+        }
+        $start = \file_get_contents($absolute, false, null, 0, 256);
+
+        return $start !== false && \preg_match(self::PHP_START, $start) === 1;
     }
 
     private static function notExamined(string $file, ?int $line, string $term, string $hint, bool $testOrExample): CryptoCandidate

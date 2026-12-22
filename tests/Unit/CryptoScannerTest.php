@@ -242,6 +242,65 @@ final class CryptoScannerTest extends TestCase
         self::assertSame([2, 4], \array_map(static fn (CryptoCandidate $c): ?int => $c->line, $result->candidates));
     }
 
+    public function testFindsLessCommonWaysToCallAFunction(): void
+    {
+        $result = $this->scan(['a.php' => \implode("\n", [
+            '<?php',
+            'use function openssl_sign as s;',
+            'OpenSSL_Public_Encrypt($a, $b, $c);',
+            'openssl_verify /* hunter2 */ ($a, $b, $c);',
+            "array_map('openssl_sign', \$x);",
+            'Sodium_Crypto_Box_Seal($m, $k);',
+            'openssl_verify // hunter2',
+            '($a, $b, $c);',
+            '$padding = OPENSSL_PKCS1_PADDING;',
+        ])]);
+
+        $lines = static fn (string $pattern): array => \array_map(static fn (CryptoCandidate $c): ?int => $c->line, $result->byPattern($pattern));
+        self::assertSame([2, 3, 4, 5, 6, 7], $lines('crypto-api'));
+        self::assertSame([3, 9], $lines('rsa'));
+        self::assertSame([6], $lines('ecdh'));
+        self::assertStringNotContainsString('hunter2', \json_encode($result->toArray(), \JSON_THROW_ON_ERROR));
+    }
+
+    public function testFindsPhpFilesWithUnusualNames(): void
+    {
+        $result = $this->scan([
+            'bin/console' => "#!/usr/bin/env php\n<?php\nopenssl_sign(\$a, \$b, \$c);\n",
+            'old.php5' => "<?php\nopenssl_sign(\$a, \$b, \$c);\n",
+            'plain' => "<?php openssl_sign(\$a, \$b, \$c);\n",
+            'LICENSE' => "openssl_sign(\n",
+            'run' => "#!/bin/bash\nopenssl_sign(\n",
+        ]);
+
+        self::assertSame(['bin/console', 'old.php5', 'plain'], \array_map(static fn (CryptoCandidate $c): string => $c->file, $result->candidates));
+        self::assertSame(3, $result->filesScanned);
+    }
+
+    public function testLineNumbersWithMultibyteCharacters(): void
+    {
+        $result = $this->scan(['a.php' => "<?php\n// \u{C5}\u{C5}\r\n// \f\ropenssl_sign(\$a, \$b, \$c);\n"]);
+
+        self::assertSame(4, $result->candidates[0]->line);
+    }
+
+    public function testAlgorithmNamesAfterAKeyMarkerAreNotHidden(): void
+    {
+        $result = $this->scan(['a.php' => "<?php\n// -----BEGIN PRIVATE KEY-----\n'RS256',\n'ES256',\n"]);
+
+        self::assertSame(['private-key-block', 'rsa', 'ecdsa'], self::patternsIn($result, 'a.php'));
+    }
+
+    public function testManyKeyMarkersInOneLineAreFast(): void
+    {
+        $line = \str_repeat('-----BEGIN PRIVATE KEY----------END PRIVATE KEY-----', 100_000);
+        $start = \hrtime(true);
+        $result = $this->scan(['a.php' => "<?php\n" . $line], new CryptoScanner(maxFileBytes: 10_000_000));
+
+        self::assertContains('private-key-block', self::patternsIn($result, 'a.php'));
+        self::assertLessThan(5.0, (\hrtime(true) - $start) / 1e9);
+    }
+
     public function testPrivateKeyMarkerWithoutABlockDoesNotHideLaterCode(): void
     {
         $result = $this->scan([
