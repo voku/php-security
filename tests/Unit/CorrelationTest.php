@@ -163,8 +163,10 @@ final class CorrelationTest extends TestCase
         $path = fn (string $key): string => $this->tempDir . '/corr_' . \hash('sha256', $key) . '.json';
 
         $storage->record('expired', 5, 60);
-        $time += 60;
+        // before the other one expires: about every 100th record() also cleans up
+        $time += 30;
         $storage->record('active', 5, 60);
+        $time += 30;
         \file_put_contents($this->tempDir . '/other.json', '[]');
         \touch($this->tempDir . '/other.json', 1);
 
@@ -431,12 +433,13 @@ final class CorrelationTest extends TestCase
         \symlink('/dev/null', $path('link'));
         $storage->record('link', 5, 60);
         $storage->getScore('link', 60);
-        \file_put_contents($path('damaged'), '[{"time":');
-        $storage->getScore('damaged', 60);
         // a directory cannot be opened for writing, also not by root
         \mkdir($path('directory'));
         $storage->record('directory', 5, 60);
         \rmdir($path('directory'));
+        // the last one: about every 100th record() also cleans up, and would report this file again
+        \file_put_contents($path('damaged'), '[{"time":');
+        $storage->getScore('damaged', 60);
         self::assertCount(4, $failures);
 
         $this->tearDown();
