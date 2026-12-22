@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace voku\PhpSecurity\Tests\Unit;
 
+use Nyholm\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use voku\PhpSecurity\Guard\GuardViolation;
@@ -54,5 +55,57 @@ final class FileResponseHeadersTest extends TestCase
     {
         $this->expectException(GuardViolation::class);
         FileResponseHeaders::attachment('a.pdf', "text/html\r\nX-Test: 1");
+    }
+
+    public function testReplacesTheHeadersOfTheApplication(): void
+    {
+        $response = new Response(200, [
+            'Content-Type' => 'text/html',
+            'Content-Disposition' => 'inline',
+            'content-security-policy' => "script-src 'unsafe-inline'",
+        ]);
+
+        $inline = FileResponseHeaders::sandboxedInline('image/svg+xml');
+        foreach ([$inline, $inline->withHeader('X-Test', '1'), $inline->without('X-Test')] as $headers) {
+            $applied = $headers->applyToPsr7($response);
+            self::assertStringStartsWith('sandbox;', $applied->getHeaderLine('Content-Security-Policy'));
+            self::assertSame('image/svg+xml', $applied->getHeaderLine('Content-Type'));
+        }
+
+        $applied = FileResponseHeaders::attachment('a.html')->applyToPsr7($response);
+        self::assertSame('attachment; filename="a.html"', $applied->getHeaderLine('Content-Disposition'));
+        self::assertSame('application/octet-stream', $applied->getHeaderLine('Content-Type'));
+
+        // an explicit decision of the caller
+        self::assertSame('text/html', $inline->applyToPsr7($response, overwrite: false)->getHeaderLine('Content-Type'));
+    }
+
+    public function testSendReplacesTheHeadersOfTheApplication(): void
+    {
+        $command = [\PHP_BINARY, '-S', '127.0.0.1:0', __DIR__ . '/../Fixtures/file-response.php'];
+        $process = \proc_open($command, [1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($process);
+
+        try {
+            \stream_set_timeout($pipes[2], 10);
+            $started = (string) \fgets($pipes[2]);
+            self::assertSame(1, \preg_match('~\(http://127\.0\.0\.1:(\d+)\) started~', $started, $match), $started);
+
+            $socket = \stream_socket_client('tcp://127.0.0.1:' . $match[1], timeout: 10);
+            self::assertIsResource($socket);
+            \stream_set_timeout($socket, 10);
+            \fwrite($socket, "GET / HTTP/1.0\r\n\r\n");
+            $response = (string) \stream_get_contents($socket);
+            \fclose($socket);
+        } finally {
+            \proc_terminate($process);
+            \proc_close($process);
+        }
+
+        self::assertStringContainsString("\r\nContent-Security-Policy: sandbox;", $response);
+        self::assertStringContainsString('image/svg+xml', $response);
+        self::assertStringNotContainsString('text/html', $response);
+        self::assertStringNotContainsString('unsafe-inline', $response);
+        self::assertSame(1, \preg_match_all('/^Content-Type:/mi', $response));
     }
 }

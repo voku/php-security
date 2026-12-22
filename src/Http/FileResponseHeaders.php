@@ -8,6 +8,9 @@ use voku\PhpSecurity\Guard\GuardViolation;
 
 /**
  * Headers for files from users or other untrusted sources.
+ *
+ * They replace headers which are already set: with the CSP or the content type of the application, the file could run
+ * scripts in its origin.
  */
 final class FileResponseHeaders
 {
@@ -22,7 +25,7 @@ final class FileResponseHeaders
             'Content-Type' => $contentType,
             'Content-Disposition' => self::contentDisposition($filename),
             'X-Content-Type-Options' => 'nosniff',
-        ]);
+        ], overwriteByDefault: true);
     }
 
     /**
@@ -38,7 +41,7 @@ final class FileResponseHeaders
             'Content-Security-Policy' => "sandbox; default-src 'none'; style-src 'self'; img-src 'self' data:; "
                 . "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
             'X-Content-Type-Options' => 'nosniff',
-        ]);
+        ], overwriteByDefault: true);
     }
 
     /**

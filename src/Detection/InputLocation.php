@@ -23,13 +23,17 @@ final readonly class InputLocation
 
     /**
      * Single-line, ASCII-only and bounded representation.
+     *
+     * A name with other characters than A-Z a-z 0-9 _ - is not repeated, and neither are the names below it: if JSON or
+     * text is sent as a form, PHP turns the *content* of the body into names. A name of only these characters is shown.
      */
     public function toLogString(): string
     {
         $segments = [];
+        $isPlain = true;
         foreach (\array_slice($this->path, 0, self::MAX_LOG_SEGMENTS) as $segment) {
-            $safe = (string) \preg_replace('/[^A-Za-z0-9_-]/', '?', (string) $segment);
-            $segments[] = \substr($safe, 0, self::MAX_LOG_SEGMENT_LENGTH);
+            $isPlain = $isPlain && \preg_match('/^[A-Za-z0-9_-]*$/D', (string) $segment) === 1;
+            $segments[] = $isPlain ? \substr((string) $segment, 0, self::MAX_LOG_SEGMENT_LENGTH) : '[name]';
         }
 
         if ($this->isKey && $segments !== []) {

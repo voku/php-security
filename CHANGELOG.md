@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- Security: a report does not contain the body anymore if JSON or text is sent as a form (e.g. `curl -d` without a content
+  type). PHP makes field names out of it, and they were part of `location`. A name with other characters than
+  `A-Z a-z 0-9 _ -` is now `[name]`, like all names below it; before, only these characters were replaced
+- Security: the headers of `FileResponseHeaders` replace existing ones by default. Before, `applyToPsr7()` kept the CSP,
+  the content type and the disposition of the response, so `sandboxedInline()` could be without its sandbox, and `send()`
+  sent both. `overwrite: false` still keeps them. The other `SecurityHeaders` did not change
+- Security: `FileStorage` reports if it cannot read or write events: in the PHP error log, or to the new `onFailure`. Before,
+  correlation stopped without a notice
+- Fix: trackers with different windows can use the same directory of a `FileStorage`. Before, the shorter one removed the
+  events of the longer one
+- Fix: `FileStorage` does not lose an event anymore if another process removes the expired file at the same time
+- `InvisibleCharacterSanitizer` also removes soft hyphens, the marks U+200E, U+200F and U+061C, U+180E, and tag characters
+  (besides the flags of England, Scotland and Wales)
+
 ## 0.1.1
 
 - Security: `DataMasker` masks an array or object key with a sensitive word anywhere in it: `user[password]`,
