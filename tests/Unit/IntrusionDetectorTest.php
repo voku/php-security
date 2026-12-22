@@ -94,20 +94,29 @@ final class IntrusionDetectorTest extends TestCase
         self::assertFalse($detector->inspect(['password' => ['x' => "' or 1=1"]], InputSource::Body)->isClean());
     }
 
-    public function testNestedPasswordExclusionsOnlyApplyToBodyValues(): void
+    public function testPasswordExclusionsOnlyApplyToTheTopLevelOfTheBody(): void
     {
         $detector = IntrusionDetector::defaults();
         $payload = "' or 1=1";
 
         foreach (['password', 'password_confirmation', 'current_password', 'new_password', 'passwd', 'pwd'] as $name) {
-            self::assertTrue($detector->inspect(['users' => [(object) [$name => $payload]]], InputSource::Body)->isClean(), $name);
-            self::assertTrue($detector->inspect(['users' => [[$name => "x\0"]]], InputSource::Body)->hasRule('INPUT-001'), $name);
-            self::assertTrue($detector->inspect(['users' => [[$name => $payload]]], InputSource::Query)->hasRule('SQL-001'), $name);
+            self::assertTrue($detector->inspect([$name => $payload], InputSource::Body)->isClean(), $name);
+            self::assertTrue($detector->inspect([$name => "x\0"], InputSource::Body)->hasRule('INPUT-001'), $name);
+            self::assertTrue($detector->inspect([$name => $payload], InputSource::Query)->hasRule('SQL-001'), $name);
+
+            // the client chooses the keys of a list ("ids[]")
+            self::assertTrue($detector->inspect(['ids' => [$name => $payload]], InputSource::Body)->hasRule('SQL-001'), $name);
+            self::assertTrue($detector->inspect(['users' => [(object) [$name => $payload]]], InputSource::Body)->hasRule('SQL-001'), $name);
         }
 
-        self::assertTrue($detector->inspect(['user' => ['password' => [$payload => 'safe']]], InputSource::Body)->hasRule('SQL-001'));
+        // the password of a known form
+        $withForm = IntrusionDetector::defaults([Exclusion::field('user.password', ['SQL-001'], InputSource::Body)]);
+        self::assertTrue($withForm->inspect(['user' => ['password' => $payload]], InputSource::Body)->isClean());
+        self::assertTrue($withForm->inspect(['ids' => ['password' => $payload]], InputSource::Body)->hasRule('SQL-001'));
+
+        self::assertTrue($detector->inspect(['password' => [$payload => 'safe']], InputSource::Body)->hasRule('SQL-001'));
         self::assertTrue($detector->inspect(['user.password' => $payload], InputSource::Body)->hasRule('SQL-001'));
-        self::assertTrue($detector->inspect(['user' => ['Password' => $payload]], InputSource::Body)->hasRule('SQL-001'));
+        self::assertTrue($detector->inspect(['Password' => $payload], InputSource::Body)->hasRule('SQL-001'));
     }
 
     public function testExclusions(): void

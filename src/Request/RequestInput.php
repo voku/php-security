@@ -118,9 +118,35 @@ final readonly class RequestInput
         }
 
         $parsedBody = $request->getParsedBody();
-        $bodySize = $request->getBody()->getSize();
-        // A header cannot establish that an unknown-size stream is empty.
-        $hasBody = $bodySize === null || $bodySize > 0;
+        // Without a parser for the content type, it depends on the PSR-7 library if this is null or an empty array.
+        // (but a form which only has files is parsed)
+        $hasUnparsedBody = $parsedBody === null
+            || ($parsedBody === [] && ($request->getUploadedFiles() === [] || !self::isFormContentType($request->getHeaderLine('Content-Type'))));
+        if ($hasUnparsedBody) {
+            $body = $request->getBody();
+            $hasUnparsedBody = $body->getSize() !== 0;
+            if ($hasUnparsedBody && $body->isSeekable()) {
+                // Many libraries do not know the size of "php://input", also if a GET request has no body, and a header
+                // cannot establish that it is empty: look at the start of the body, and leave it as it was.
+                try {
+                    $position = $body->tell();
+                    try {
+                        $body->rewind();
+                        $start = '';
+                        while (\strlen($start) < 64 && ($chunk = $body->read(64 - \strlen($start))) !== '') {
+                            $start .= $chunk;
+                        }
+                    } finally {
+                        $body->seek($position);
+                    }
+
+                    $isEmptyJson = $parsedBody === [] && \strlen($start) < 64 && \json_decode($start, true) === [];
+                    $hasUnparsedBody = $start !== '' && !$isEmptyJson;
+                } catch (\RuntimeException) {
+                    // A body which cannot be read is not inspected.
+                }
+            }
+        }
 
         return new self(
             [
@@ -132,7 +158,7 @@ final readonly class RequestInput
                 [InputSource::Header, \array_diff_key($headers, \array_flip(self::SKIPPED_HEADERS))],
                 [InputSource::FileName, self::psr7FileNames($request->getUploadedFiles())],
             ],
-            $parsedBody === null && $hasBody,
+            $hasUnparsedBody,
         );
     }
 

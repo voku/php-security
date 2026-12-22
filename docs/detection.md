@@ -109,7 +109,9 @@ IntrusionDetector::defaults([
 ```
 
 Body fields with typical names of passwords (`password`, `new_password`, ...) are excluded from the *heuristic* rules by
-`defaults()`. Names of fields are chosen by the client, so `Exclusion::field()` never skips the inspection of the name.
+`defaults()` and the levels, but only at the top level of the body: in a list such as `ids[]`, the client chooses the keys,
+so `ids[password]` is inspected. If a form of your application has a nested password, exclude exactly this field, e.g. with
+`Exclusion::field('user.password', ['SQL-001', 'XSS-001', 'CMD-001'], InputSource::Body)`. Names of fields are chosen by the client, so `Exclusion::field()` never skips the inspection of the name.
 
 ## Your own rules
 

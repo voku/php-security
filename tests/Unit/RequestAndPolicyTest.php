@@ -13,6 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\StreamInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use voku\PhpSecurity\Detection\Exclusion;
 use voku\PhpSecurity\Detection\IncompleteReason;
@@ -175,6 +176,78 @@ final class RequestAndPolicyTest extends TestCase
         self::assertSame([IncompleteReason::UnparsedBody], $result->incompleteReasons);
     }
 
+    /**
+     * @param array<array-key, mixed>|null $parsedBody
+     */
+    #[DataProvider('provideUnparsedPsr7Bodies')]
+    public function testUnparsedPsr7BodyDependsOnTheContent(bool $expected, ?array $parsedBody, string $content, string $contentType = 'application/json'): void
+    {
+        $request = (new ServerRequest('POST', 'https://example.com/', ['Content-Type' => $contentType]))->withParsedBody($parsedBody);
+        $unknownSize = $this->streamWithoutSize($content);
+
+        self::assertSame($expected, RequestInput::fromPsr7($request->withBody(Stream::create($content)))->hasUnparsedBody);
+        self::assertSame($expected, RequestInput::fromPsr7($request->withBody($unknownSize))->hasUnparsedBody);
+
+        // the application can read the body as before, also if somebody has already read a part of it
+        self::assertSame(0, $unknownSize->tell());
+        $unknownSize->seek(\strlen($content));
+        self::assertSame($expected, RequestInput::fromPsr7($request->withBody($unknownSize))->hasUnparsedBody);
+        self::assertSame(\strlen($content), $unknownSize->tell());
+    }
+
+    /**
+     * @return iterable<string, array{0: bool, 1: array<array-key, mixed>|null, 2: string, 3?: string}>
+     */
+    public static function provideUnparsedPsr7Bodies(): iterable
+    {
+        $json = '{"q":"1 or 1=1"}';
+        yield 'not parsed, null' => [true, null, $json];
+        yield 'not parsed, empty array' => [true, [], $json];
+        yield 'not parsed, text' => [true, [], $json, 'text/plain'];
+        yield 'not parsed, form' => [true, [], '&', 'application/x-www-form-urlencoded'];
+        yield 'parsed' => [false, ['q' => '1 or 1=1'], $json];
+        yield 'parsed, empty object' => [false, [], '{}'];
+        yield 'parsed, empty list' => [false, [], " [ ]\n"];
+        yield 'not parsed, empty object' => [true, null, '{}'];
+        yield 'empty JSON in front of something else' => [true, [], '{}' . \str_repeat(' ', 62) . $json];
+        yield 'only white space at the start' => [true, [], \str_repeat(' ', 64) . $json];
+        yield 'no body, null' => [false, null, ''];
+        yield 'no body, empty array' => [false, [], ''];
+    }
+
+    public function testFormWithOnlyFilesIsParsed(): void
+    {
+        $request = (new ServerRequest('POST', 'https://example.com/', ['Content-Type' => 'multipart/form-data; boundary=x'], '--x'))->withParsedBody([]);
+        $files = ['f' => new UploadedFile(Stream::create(''), 0, \UPLOAD_ERR_OK, 'report.pdf', 'application/pdf')];
+
+        self::assertFalse(RequestInput::fromPsr7($request->withUploadedFiles($files))->hasUnparsedBody);
+        self::assertTrue(RequestInput::fromPsr7($request)->hasUnparsedBody);
+        self::assertTrue(RequestInput::fromPsr7($request->withUploadedFiles($files)->withHeader('Content-Type', 'application/json'))->hasUnparsedBody);
+    }
+
+    public function testBodyWhichCannotBeReadIsUnparsed(): void
+    {
+        $file = \tempnam(\sys_get_temp_dir(), 'body');
+        self::assertIsString($file);
+        $handle = \fopen($file, 'w');
+        self::assertIsResource($handle);
+        \fwrite($handle, '{}');
+        $request = (new ServerRequest('POST', 'https://example.com/'))->withParsedBody([]);
+
+        self::assertTrue(RequestInput::fromPsr7($request->withBody(Stream::create($handle)))->hasUnparsedBody);
+        \unlink($file);
+    }
+
+    public function testBodyWithReadErrorIsUnparsed(): void
+    {
+        $stream = $this->streamWithoutSize('{}', true);
+        $stream->seek(1);
+        $request = (new ServerRequest('POST', 'https://example.com/'))->withParsedBody([])->withBody($stream);
+
+        self::assertTrue(RequestInput::fromPsr7($request)->hasUnparsedBody);
+        self::assertSame(1, $stream->tell());
+    }
+
     public function testUnknownBodyObjectIsNotClean(): void
     {
         $request = (new ServerRequest('POST', 'https://example.com/'))->withParsedBody(new \ArrayObject(['q' => '1 or 1=1']));
@@ -329,10 +402,38 @@ final class RequestAndPolicyTest extends TestCase
     {
         $body = self::createStub(\Psr\Http\Message\StreamInterface::class);
         $body->method('getSize')->willReturn(null);
+        // it can only be read once, so it is left for the application
+        $body->method('isSeekable')->willReturn(false);
         $request = (new ServerRequest('POST', 'https://example.test/'))->withBody($body);
         self::assertTrue(RequestInput::fromPsr7($request)->hasUnparsedBody);
         self::assertFalse(RequestInput::fromPsr7($request->withParsedBody(['field' => 'value']))->hasUnparsedBody);
         self::assertTrue(RequestInput::fromPsr7($request->withHeader('Content-Length', '0'))->hasUnparsedBody);
+
+        $body = self::createStub(\Psr\Http\Message\StreamInterface::class);
+        $body->method('getSize')->willReturn(0);
+        self::assertFalse(RequestInput::fromPsr7($request->withBody($body))->hasUnparsedBody);
+    }
+
+    /**
+     * Like "php://input" in many PSR-7 libraries, and it returns less than requested.
+     */
+    private function streamWithoutSize(string $content, bool $failsAtTheEnd = false): StreamInterface
+    {
+        $stream = Stream::create($content);
+        $stream->rewind();
+        $mock = self::createStub(StreamInterface::class);
+        $mock->method('getSize')->willReturn(null);
+        $mock->method('isSeekable')->willReturn(true);
+        $mock->method('tell')->willReturnCallback($stream->tell(...));
+        $mock->method('seek')->willReturnCallback($stream->seek(...));
+        $mock->method('rewind')->willReturnCallback($stream->rewind(...));
+        $mock->method('read')->willReturnCallback(static function (int $length) use ($stream, $failsAtTheEnd): string {
+            $chunk = $stream->read(\min($length, 5));
+
+            return $chunk === '' && $failsAtTheEnd ? throw new \RuntimeException('Connection lost') : $chunk;
+        });
+
+        return $mock;
     }
 
     private function enforcingMonitor(): SecurityMonitor
