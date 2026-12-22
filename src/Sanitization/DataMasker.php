@@ -231,7 +231,8 @@ final readonly class DataMasker
                 $keyWords[] = '(?:(?<![A-Za-z\x80-\xff])|(?-i:(?<=[a-z])(?=[A-Z])))(?:' . \implode('|', $shortEscaped)
                     . ')(?:(?![A-Za-z\x80-\xff])|(?-i:(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])))';
             }
-            $this->sensitiveKeyRegex = '#' . \str_replace('[_-]?', '[^A-Za-z0-9]{0,8}', \implode('|', $keyWords)) . '#i';
+            // The separator is an optional group, because the JIT of PCRE 10.45 and 10.46 misses matches with "{0,8}".
+            $this->sensitiveKeyRegex = '#' . \str_replace('[_-]?', '(?:[^A-Za-z0-9]{1,8})?', \implode('|', $keyWords)) . '#i';
 
             $value = '(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)(?![A-Za-z0-9_])';
             $sq = '\'(?:[^\'\\\\]++|\\\\[\s\S])*+\'';

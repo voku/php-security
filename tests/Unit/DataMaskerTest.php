@@ -814,6 +814,12 @@ final class DataMaskerTest extends TestCase
             (new DataMasker(['access_密码', 'secret_.value']))
                 ->mask(['app_access_密码' => 'a', 'xsecret_.value' => 'b', 'access' => 'kept']),
         );
+
+        // the JIT of PCRE 10.45 and 10.46 missed the second key
+        self::assertSame(
+            ['my_access_xy' => 'XXX', 'my_secret_value' => 'XXX', 'secret' => 'kept'],
+            (new DataMasker(['access_xy', 'secret_value']))->mask(['my_access_xy' => 'a', 'my_secret_value' => 'b', 'secret' => 'kept']),
+        );
     }
 
     public function testVeryLongArrayKeysNeedLinearTime(): void
