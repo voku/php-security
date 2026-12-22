@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+**Upgrading:** check log filters and alerts which use the names in `location` (`body.field?name` is now `body.[name]`), and
+code which relies on `FileResponseHeaders` keeping existing headers (pass `overwrite: false`).
 
 - Security: a report does not contain the body anymore if JSON or text is sent as a form (e.g. `curl -d` without a content
   type). PHP makes field names out of it, and they were part of `location`. A name with other characters than
