@@ -125,7 +125,7 @@ final class CryptoWycheproofTest extends TestCase
     #[DataProvider('rsaPkcs1Vectors')]
     public function testRsaPkcs1v15(string $pem, string $ct, string $msg, string $result, string $comment): void
     {
-        $decryptor = new RsaPrivateKeyDecryptor($pem, padding: RsaPadding::Pkcs1v15Insecure, base64: false);
+        $decryptor = new RsaPrivateKeyDecryptor($pem, padding: RsaPadding::Pkcs1v15Insecure, base64: false, plaintextCheck: static fn (): bool => true);
 
         if ($result === 'valid') {
             self::assertSame(\bin2hex($msg), \bin2hex($decryptor->decrypt($ct)), $comment);

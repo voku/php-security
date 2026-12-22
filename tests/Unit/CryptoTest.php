@@ -6,6 +6,7 @@ namespace voku\PhpSecurity\Tests\Unit;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use voku\PhpSecurity\Crypto\Decrypted;
 use voku\PhpSecurity\Crypto\DecryptionFailed;
 use voku\PhpSecurity\Crypto\EncryptionKey;
 use voku\PhpSecurity\Crypto\Keyring;
@@ -30,7 +31,7 @@ final class CryptoTest extends TestCase
         self::assertStringStartsWith(SymmetricEncrypter::PREFIX, $value);
         self::assertMatchesRegularExpression('/^psec1\.[A-Za-z0-9_-]+$/D', $value);
         self::assertSame('DE89370400440532013000', $encrypter->decrypt($value, 'users.iban:42'));
-        self::assertSame('', $encrypter->decrypt($encrypter->encrypt(''), ''));
+        self::assertSame('', $encrypter->decrypt($encrypter->encrypt('', ''), ''));
         self::assertSame('2026-a', SymmetricEncrypter::keyIdOf($value));
     }
 
@@ -38,7 +39,7 @@ final class CryptoTest extends TestCase
     {
         $encrypter = self::encrypter();
 
-        self::assertNotSame($encrypter->encrypt('secret'), $encrypter->encrypt('secret'));
+        self::assertNotSame($encrypter->encrypt('secret', ''), $encrypter->encrypt('secret', ''));
     }
 
     public function testWrongContextIsRejected(): void
@@ -53,19 +54,19 @@ final class CryptoTest extends TestCase
     public function testModifiedCiphertextIsRejected(): void
     {
         $encrypter = self::encrypter();
-        $value = $encrypter->encrypt('secret');
+        $value = $encrypter->encrypt('secret', '');
         $last = $value[\strlen($value) - 2];
         $value[\strlen($value) - 2] = $last === 'A' ? 'B' : 'A';
 
         $this->expectException(DecryptionFailed::class);
-        $encrypter->decrypt($value);
+        $encrypter->decrypt($value, '');
     }
 
     public function testSwappedKeyIdIsRejected(): void
     {
         $a = EncryptionKey::generate('a');
         $b = EncryptionKey::generate('b');
-        $value = (new SymmetricEncrypter(new Keyring($a, $b)))->encrypt('secret');
+        $value = (new SymmetricEncrypter(new Keyring($a, $b)))->encrypt('secret', '');
 
         $raw = \base64_decode(\strtr(\substr($value, 6), '-_', '+/'), true);
         self::assertIsString($raw);
@@ -73,15 +74,15 @@ final class CryptoTest extends TestCase
         $forged = SymmetricEncrypter::PREFIX . \rtrim(\strtr(\base64_encode($raw), '+/', '-_'), '=');
 
         $this->expectException(DecryptionFailed::class);
-        (new SymmetricEncrypter(new Keyring($a, $b)))->decrypt($forged);
+        (new SymmetricEncrypter(new Keyring($a, $b)))->decrypt($forged, '');
     }
 
     public function testUnknownKeyIsRejected(): void
     {
-        $value = self::encrypter()->encrypt('secret');
+        $value = self::encrypter()->encrypt('secret', '');
 
         $this->expectException(DecryptionFailed::class);
-        (new SymmetricEncrypter(new Keyring(EncryptionKey::generate('2026-a'))))->decrypt($value);
+        (new SymmetricEncrypter(new Keyring(EncryptionKey::generate('2026-a'))))->decrypt($value, '');
     }
 
     /**
@@ -104,20 +105,20 @@ final class CryptoTest extends TestCase
         self::assertNull(SymmetricEncrypter::keyIdOf($value));
 
         $this->expectException(DecryptionFailed::class);
-        self::encrypter()->decrypt($value);
+        self::encrypter()->decrypt($value, '');
     }
 
     public function testKeyRotation(): void
     {
         $old = EncryptionKey::generate('2025');
         $new = EncryptionKey::generate('2026');
-        $oldValue = (new SymmetricEncrypter(new Keyring($old)))->encrypt('secret');
+        $oldValue = (new SymmetricEncrypter(new Keyring($old)))->encrypt('secret', '');
 
         $rotated = new SymmetricEncrypter(new Keyring($new, $old));
 
-        self::assertSame('secret', $rotated->decrypt($oldValue));
+        self::assertSame('secret', $rotated->decrypt($oldValue, ''));
         self::assertTrue($rotated->needsReencryption($oldValue));
-        self::assertFalse($rotated->needsReencryption($rotated->encrypt('secret')));
+        self::assertFalse($rotated->needsReencryption($rotated->encrypt('secret', '')));
         self::assertFalse($rotated->needsReencryption('not encrypted'));
     }
 
@@ -144,6 +145,99 @@ final class CryptoTest extends TestCase
         }
     }
 
+    public function testKeyBytesAreNotShown(): void
+    {
+        // printable, so that no output escapes them
+        $bytes = 'abcdefghijklmnopqrstuvwxyz012345';
+        $key = new EncryptionKey('k', $bytes);
+        self::assertSame($bytes, $key->bytes());
+
+        foreach ([$key, new Keyring($key), new SymmetricEncrypter(new Keyring($key))] as $object) {
+            \ob_start();
+            \var_dump($object);
+            $output = (string) \ob_get_clean();
+            $output .= \print_r($object, true) . \var_export($object, true) . \json_encode($object) . \print_r((array) $object, true);
+            self::assertStringNotContainsString($bytes, $output);
+        }
+        self::assertNotContains($bytes, (array) $key);
+    }
+
+    public function testKeyBytesAreNotInStackTraces(): void
+    {
+        $previous = \ini_set('zend.exception_ignore_args', '0');
+        try {
+            foreach ([
+                static fn () => new EncryptionKey('bad id', 'top secret bytes'),
+                static fn () => EncryptionKey::fromBase64('k', 'top secret bytes'),
+                static fn () => new RsaPrivateKeyDecryptor('top secret bytes', 'top secret bytes'),
+            ] as $create) {
+                try {
+                    $create();
+                    self::fail('Expected an exception.');
+                } catch (\InvalidArgumentException $e) {
+                    self::assertStringContainsString('SensitiveParameterValue', $e->getTraceAsString());
+                    self::assertStringNotContainsString('top secret', $e->getTraceAsString() . \print_r($e->getTrace()[0], true));
+                }
+            }
+        } finally {
+            \ini_set('zend.exception_ignore_args', (string) $previous);
+        }
+    }
+
+    public function testDecryptedValuesCannotBeSerialized(): void
+    {
+        $this->expectException(\LogicException::class);
+        \serialize(new Decrypted('secret', false, false));
+    }
+
+    public function testEveryByteOfTheNonceIsRandom(): void
+    {
+        $seen = [];
+        for ($i = 0; $i < 50; ++$i) {
+            $value = self::goldenEncrypter()->encrypt('x', '');
+            $raw = \base64_decode(\strtr(\substr($value, \strlen(SymmetricEncrypter::PREFIX)), '-_', '+/'), true);
+            self::assertIsString($raw);
+            foreach (\str_split(\substr($raw, 12, 24)) as $position => $byte) {
+                $seen[$position][$byte] = true;
+            }
+        }
+
+        self::assertCount(24, $seen);
+        foreach ($seen as $bytes) {
+            self::assertGreaterThan(20, \count($bytes));
+        }
+    }
+
+    public function testUnknownKeyWrongContextAndWrongTagLookTheSame(): void
+    {
+        $value = self::goldenEncrypter()->encrypt('secret', 'a');
+        $otherKey = new SymmetricEncrypter(new Keyring(EncryptionKey::generate('golden-2026')));
+        $messages = [];
+        foreach ([
+            static fn () => self::encrypter()->decrypt($value, 'a'),
+            static fn () => $otherKey->decrypt($value, 'a'),
+            static fn () => self::goldenEncrypter()->decrypt($value, 'b'),
+            static fn () => self::goldenEncrypter()->decrypt(\substr($value, 0, -4) . 'AAAA', 'a'),
+        ] as $decrypt) {
+            try {
+                $decrypt();
+                self::fail('Expected an exception.');
+            } catch (DecryptionFailed $e) {
+                $messages[] = [$e->getMessage(), $e->getCode(), $e->getPrevious()];
+            }
+        }
+        self::assertCount(1, \array_unique($messages, \SORT_REGULAR));
+    }
+
+    public function testTheContextIsRequired(): void
+    {
+        foreach ([[SymmetricEncrypter::class, 'encrypt'], [SymmetricEncrypter::class, 'decrypt'], [MigratingDecrypter::class, 'decrypt'], [MigratingDecrypter::class, 'reencrypt']] as [$class, $method]) {
+            self::assertSame(2, (new \ReflectionMethod($class, $method))->getNumberOfRequiredParameters(), $method);
+        }
+        // encrypted without a context by version 0.2.1 or older
+        self::assertSame('old', self::goldenEncrypter()->decrypt('psec1.C2dvbGRlbi0yMDI2SqQ0faUmypyK2J6BLDc5R1-ABueKS0u8J26VXK3rJuR_nmKHYtVdQb0jiw', ''));
+    }
+
     public function testKeysCannotBeSerialized(): void
     {
         $this->expectException(\LogicException::class);
@@ -168,7 +262,7 @@ final class CryptoTest extends TestCase
             },
         );
 
-        $decrypted = $migrating->decrypt($legacyValue);
+        $decrypted = $migrating->decrypt($legacyValue, '');
         self::assertSame('legacy secret', $decrypted->plaintext);
         self::assertTrue($decrypted->legacy);
         self::assertTrue($decrypted->needsReencryption);
@@ -190,7 +284,7 @@ final class CryptoTest extends TestCase
     {
         $legacyValue = self::rsaEncrypt('old secret', \OPENSSL_PKCS1_PADDING);
 
-        $insecure = new RsaPrivateKeyDecryptor(self::rsaKey(), padding: RsaPadding::Pkcs1v15Insecure);
+        $insecure = new RsaPrivateKeyDecryptor(self::rsaKey(), padding: RsaPadding::Pkcs1v15Insecure, plaintextCheck: static fn (string $p): bool => $p === 'old secret');
         self::assertSame('old secret', $insecure->decrypt($legacyValue));
 
         $this->expectException(DecryptionFailed::class);
@@ -212,6 +306,85 @@ final class CryptoTest extends TestCase
             }
         }
         self::assertFalse(\openssl_error_string());
+    }
+
+    public function testPkcs1v15NeedsAPlaintextCheck(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('plaintextCheck');
+        new RsaPrivateKeyDecryptor(self::rsaKey(), padding: RsaPadding::Pkcs1v15Insecure);
+    }
+
+    public function testWrongRsaKeyOrPaddingDoesNotReplaceValues(): void
+    {
+        $otherKey = \openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
+        self::assertInstanceOf(\OpenSSLAsymmetricKey::class, $otherKey);
+        $check = static fn (string $plaintext): bool => \preg_match('/^secret [0-9]$/D', $plaintext) === 1;
+
+        foreach ([[$otherKey, \OPENSSL_PKCS1_PADDING], [self::rsaKey(), \OPENSSL_PKCS1_OAEP_PADDING]] as [$key, $padding]) {
+            $migrating = new MigratingDecrypter(
+                self::encrypter(),
+                new RsaPrivateKeyDecryptor($key, padding: RsaPadding::Pkcs1v15Insecure, plaintextCheck: $check),
+            );
+            for ($i = 0; $i < 10; ++$i) {
+                try {
+                    $migrating->reencrypt(self::rsaEncrypt('secret ' . $i, $padding), 'ctx');
+                    self::fail('A value was replaced by random bytes.');
+                } catch (DecryptionFailed) {
+                    self::addToAssertionCount(1);
+                }
+            }
+        }
+    }
+
+    public function testOnlyRsaPrivateKeysAreAccepted(): void
+    {
+        $ec = \openssl_pkey_new(['private_key_type' => \OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+        self::assertInstanceOf(\OpenSSLAsymmetricKey::class, $ec);
+        $details = \openssl_pkey_get_details(self::rsaKey());
+        self::assertIsArray($details);
+        self::assertIsString($details['key']);
+        $public = \openssl_pkey_get_public($details['key']);
+        self::assertInstanceOf(\OpenSSLAsymmetricKey::class, $public);
+
+        foreach ([$ec, $public] as $key) {
+            try {
+                new RsaPrivateKeyDecryptor($key);
+                self::fail('Expected the key to be rejected.');
+            } catch (\InvalidArgumentException $e) {
+                self::assertSame('The key is not an RSA private key.', $e->getMessage());
+            }
+        }
+        self::assertFalse(\openssl_error_string());
+    }
+
+    public function testEncryptedRsaKeyWithoutAPassphraseDoesNotWaitForInput(): void
+    {
+        self::assertTrue(\openssl_pkey_export(self::rsaKey(), $pem, 'pass phrase'));
+        self::assertIsString($pem);
+        $file = \tempnam(\sys_get_temp_dir(), 'key');
+        self::assertIsString($file);
+        \file_put_contents($file, $pem);
+
+        // a separate process, because it would wait forever; its input stays open
+        $code = 'require $argv[1]; require $argv[2]; require $argv[3];'
+            . 'try { new voku\PhpSecurity\Crypto\RsaPrivateKeyDecryptor((string) file_get_contents($argv[4])); } catch (InvalidArgumentException) { echo "rejected"; }';
+        $source = \dirname(__DIR__, 2) . '/src/Crypto/';
+        $process = \proc_open(
+            [\PHP_BINARY, '-r', $code, $source . 'LegacyDecryptor.php', $source . 'RsaPadding.php', $source . 'RsaPrivateKeyDecryptor.php', $file],
+            [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $read = [$pipes[1]];
+        $none = null;
+        $ready = \stream_select($read, $none, $none, 10);
+        $output = $ready === 1 ? \stream_get_contents($pipes[1]) : 'waits';
+        \proc_terminate($process);
+        \proc_close($process);
+        \unlink($file);
+
+        self::assertSame('rejected', $output);
     }
 
     public function testInvalidRsaKeyIsRejected(): void
@@ -355,9 +528,9 @@ final class CryptoTest extends TestCase
     {
         foreach (['a', \str_repeat('k', 64)] as $id) {
             $encrypter = new SymmetricEncrypter(new Keyring(EncryptionKey::generate($id)));
-            $value = $encrypter->encrypt('secret');
+            $value = $encrypter->encrypt('secret', '');
             self::assertSame($id, SymmetricEncrypter::keyIdOf($value));
-            self::assertSame('secret', $encrypter->decrypt($value));
+            self::assertSame('secret', $encrypter->decrypt($value, ''));
         }
     }
 
@@ -374,11 +547,11 @@ final class CryptoTest extends TestCase
             }
         };
         $migrating = new MigratingDecrypter(self::encrypter(), $legacy);
-        $value = self::encrypter()->encrypt('secret');
+        $value = self::encrypter()->encrypt('secret', '');
 
         foreach ([\substr($value, 0, -1), $value . 'A', 'psec1.', 'psec1.!!!'] as $broken) {
             try {
-                $migrating->decrypt($broken);
+                $migrating->decrypt($broken, '');
                 self::fail('A broken current-format value was accepted.');
             } catch (DecryptionFailed) {
                 self::addToAssertionCount(1);
@@ -400,7 +573,7 @@ final class CryptoTest extends TestCase
 
         foreach (['', 'garbage', \base64_encode(\random_bytes(256))] as $value) {
             try {
-                $migrating->decrypt($value);
+                $migrating->decrypt($value, '');
                 self::fail('An invalid legacy value was accepted.');
             } catch (DecryptionFailed) {
                 self::addToAssertionCount(1);
@@ -422,10 +595,10 @@ final class CryptoTest extends TestCase
             new RsaPrivateKeyDecryptor(self::rsaKey(), padding: RsaPadding::Pkcs1v15Insecure, plaintextCheck: $isIban),
         );
 
-        self::assertSame('DE89370400440532013000', $migrating->decrypt(self::rsaEncrypt('DE89370400440532013000', \OPENSSL_PKCS1_PADDING))->plaintext);
+        self::assertSame('DE89370400440532013000', $migrating->decrypt(self::rsaEncrypt('DE89370400440532013000', \OPENSSL_PKCS1_PADDING), '')->plaintext);
 
         $this->expectException(DecryptionFailed::class);
-        $migrating->reencrypt($corrupted);
+        $migrating->reencrypt($corrupted, '');
     }
 
     public function testBatchMigrationIsIdempotentAndKeepsContext(): void

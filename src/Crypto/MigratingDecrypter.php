@@ -11,7 +11,8 @@ namespace voku\PhpSecurity\Crypto;
  * {@see Decrypted::$needsReencryption} reports, and remove the legacy decryptor once no legacy value is left.
  *
  * Keep the transition short: values in a legacy format carry no context and, for RSA, anyone holding the public key
- * can create one that this class accepts.
+ * can create one that this class accepts. Whoever can write the column can also copy a legacy value of someone else into
+ * their own row, and the application decrypts it for them.
  */
 final readonly class MigratingDecrypter
 {
@@ -35,7 +36,7 @@ final readonly class MigratingDecrypter
      *
      * @throws DecryptionFailed
      */
-    public function decrypt(string $storedValue, string $context = ''): Decrypted
+    public function decrypt(string $storedValue, string $context): Decrypted
     {
         if (SymmetricEncrypter::isCurrentFormat($storedValue)) {
             return new Decrypted(
@@ -58,7 +59,7 @@ final readonly class MigratingDecrypter
      *
      * @throws DecryptionFailed
      */
-    public function reencrypt(string $storedValue, string $context = ''): ?string
+    public function reencrypt(string $storedValue, string $context): ?string
     {
         $decrypted = $this->decrypt($storedValue, $context);
         if (!$decrypted->needsReencryption) {

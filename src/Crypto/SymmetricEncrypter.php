@@ -34,9 +34,10 @@ final readonly class SymmetricEncrypter
 
     /**
      * @param string $context binds the value to where it is stored, e.g. "users.iban:42"; the same context is required
-     *                        to decrypt, so a value copied to another row or column is rejected
+     *                        to decrypt, so a value copied to another row or column is rejected; '' = no protection
+     *                        against this. An older value of the same row is always accepted
      */
-    public function encrypt(#[\SensitiveParameter] string $plaintext, string $context = ''): string
+    public function encrypt(#[\SensitiveParameter] string $plaintext, string $context): string
     {
         $key = $this->keyring->active();
         $idLength = \strlen($key->id);
@@ -60,7 +61,7 @@ final readonly class SymmetricEncrypter
     /**
      * @throws DecryptionFailed
      */
-    public function decrypt(string $value, string $context = ''): string
+    public function decrypt(string $value, string $context): string
     {
         [$header, $keyId, $nonce, $ciphertext] = self::parse($value);
 
