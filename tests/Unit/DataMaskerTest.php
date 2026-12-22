@@ -780,4 +780,125 @@ final class DataMaskerTest extends TestCase
             self::assertSame('{"cmd":"' . $key . '=\\"XXX\\""}', $masker->mask('{"cmd":"' . $key . '=\\"secret1\\""}'));
         }
     }
+
+    public function testSensitiveWordAnywhereInAnArrayKeyIsMasked(): void
+    {
+        $long = \str_repeat('segment_', 12) . 'password';
+        $masked = [
+            'user[password]', 'form[api_key]', 'form[api][key]', 'x[password][0]', 'pass[]', 'user password', 'password.hash',
+            'api.key', 'api key', 'newPass', 'user2pwd', $long,
+        ];
+        $kept = [
+            'user[name]', 'form[compass]', 'items[0][passenger]', 'bypass[mode]', 'co_author', 'author.name', 'api[monkey]',
+            'signal', "pass\u{e9}", "\u{e9}pass", "\xE9\xFF", 'grüße',
+        ];
+
+        $input = \array_fill_keys([...$masked, ...$kept], 'fixture');
+        $expected = \array_fill_keys($masked, 'XXX') + \array_fill_keys($kept, 'fixture');
+        self::assertSame($expected, (new DataMasker())->mask($input));
+        self::assertEquals((object) $expected, (new DataMasker())->mask((object) $input));
+
+        self::assertSame(
+            ['card[pin]' => 'XXX', 'shipping[method]' => 'standard'],
+            DataMasker::createStrict()->mask(['card[pin]' => '0000', 'shipping[method]' => 'standard']),
+        );
+        self::assertSame(
+            ['client.secret[v2]' => 'XXX', 'my credit card' => 'XXX', 'clientXsecret' => 'kept', 'password' => 'kept'],
+            (new DataMasker(['client.secret', 'credit card']))
+                ->mask(['client.secret[v2]' => 'a', 'my credit card' => 'b', 'clientXsecret' => 'kept', 'password' => 'kept']),
+        );
+
+        // own keys with a special character next to the separator
+        self::assertSame(
+            ['app_access_密码' => 'XXX', 'xsecret_.value' => 'XXX', 'access' => 'kept'],
+            (new DataMasker(['access_密码', 'secret_.value']))
+                ->mask(['app_access_密码' => 'a', 'xsecret_.value' => 'b', 'access' => 'kept']),
+        );
+
+        // the JIT of PCRE 10.45 and 10.46 missed the second key
+        self::assertSame(
+            ['my_access_xy' => 'XXX', 'my_secret_value' => 'XXX', 'secret' => 'kept'],
+            (new DataMasker(['access_xy', 'secret_value']))->mask(['my_access_xy' => 'a', 'my_secret_value' => 'b', 'secret' => 'kept']),
+        );
+    }
+
+    public function testVeryLongArrayKeysNeedLinearTime(): void
+    {
+        $start = \hrtime(true);
+        foreach (['ab_', 'aB', 'passw', 'api_', 'api[', 'authX', '['] as $unit) {
+            $key = \str_repeat($unit, \intdiv(1_048_576, \strlen($unit)));
+            self::assertSame([$key . 'x' => 'v'], (new DataMasker(['API_KEY', 'PASSWORD', 'AUTHOR']))->mask([$key . 'x' => 'v']));
+            self::assertSame([$key . '[password]' => 'XXX'], DataMasker::createStrict()->mask([$key . '[password]' => 'v']));
+            self::assertSame([$key . 'x-n' => 'v'], (new DataMasker(['_TOKEN', 'API__KEN']))->mask([$key . 'x-n' => 'v']));
+        }
+        self::assertLessThan(4.0, (\hrtime(true) - $start) / 1e9);
+    }
+
+    public function testSharedAndCyclicObjectsAreMaskedOnce(): void
+    {
+        $shared = new \stdClass();
+        $shared->password = 'fixture';
+        $node = $shared;
+        for ($i = 0; $i < 40; ++$i) {
+            $node = (object) ['left' => $node, 'right' => $node];
+        }
+
+        $cycle = (object) ['secret' => 'fixture'];
+        $cycle->a = $cycle->b = [$cycle, $cycle];
+
+        $masked = (new DataMasker())->mask([$shared, $node, $cycle]);
+        self::assertIsArray($masked);
+        [$maskedShared, $maskedNode, $maskedCycle] = $masked;
+
+        self::assertEquals((object) ['password' => 'XXX'], $maskedShared);
+        for ($i = 0; $i < 40; ++$i) {
+            self::assertInstanceOf(\stdClass::class, $maskedNode);
+            self::assertSame($maskedNode->left, $maskedNode->right);
+            $maskedNode = $maskedNode->left;
+        }
+        self::assertSame($maskedShared, $maskedNode);
+
+        self::assertInstanceOf(\stdClass::class, $maskedCycle);
+        self::assertSame('XXX', $maskedCycle->secret);
+        self::assertSame([$maskedCycle, $maskedCycle], $maskedCycle->b);
+
+        // the objects of the caller stay as they are
+        self::assertEquals((object) ['password' => 'fixture'], $shared);
+    }
+
+    public function testJsonSerializableObjectThatContainsItselfIsMaskedOnce(): void
+    {
+        $object = new class () implements \JsonSerializable {
+            public int $calls = 0;
+
+            /**
+             * @return array<string, mixed>
+             */
+            public function jsonSerialize(): array
+            {
+                if (++$this->calls > 1000) {
+                    throw new \LogicException('jsonSerialize() was called too often');
+                }
+
+                return ['name' => 'demo', 'password' => 'fixture', 'left' => $this, 'right' => [$this]];
+            }
+        };
+
+        $masked = ['name' => 'demo', 'password' => 'XXX', 'left' => 'XXX', 'right' => ['XXX']];
+        self::assertSame([$masked, $masked], (new DataMasker())->mask([$object, $object]));
+        self::assertSame(1, $object->calls);
+    }
+
+    public function testSharedObjectIsNotCutOffAtTheDepthOfAnotherReference(): void
+    {
+        $shared = (object) ['user' => (object) ['name' => 'demo', 'password' => 'fixture']];
+        $deep = $shared;
+        for ($i = 0; $i < 61; ++$i) {
+            $deep = [$deep];
+        }
+
+        $masked = (new DataMasker())->mask(['deep' => $deep, 'shallow' => $shared]);
+        self::assertIsArray($masked);
+        self::assertEquals((object) ['user' => (object) ['name' => 'demo', 'password' => 'XXX']], $masked['shallow']);
+    }
 }

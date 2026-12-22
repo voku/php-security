@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1
+
+- Security: `DataMasker` masks an array or object key with a sensitive word anywhere in it: `user[password]`,
+  `form[api][key]`, `user password`, `password.hash` and words after more than 64 characters. Before, their values stayed
+  readable. Nested arrays such as `['user' => ['password' => '...']]` and text such as `user[password]=...` were always masked.
+  Words with up to 4 characters (`pass`, `auth`, ...) still need a word boundary: `user[pass]`, but not `mypass`
+- Fix: `DataMasker` does not walk a shared or cyclic `stdClass` or `JsonSerializable` object again for every reference. Before,
+  it could run out of memory or need very long
+
 ## 0.1.0
 
 First release. Early development: APIs may change, and there was no independent security review.
