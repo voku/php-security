@@ -156,14 +156,17 @@ final class CorrelationTest extends TestCase
 
     public function testFileStorageRemovesTheFilesOfExpiredIdentities(): void
     {
-        $storage = new FileStorage($this->tempDir);
+        $time = 5000;
+        $storage = new FileStorage($this->tempDir, static function () use (&$time): int {
+            return $time;
+        });
         $path = fn (string $key): string => $this->tempDir . '/corr_' . \hash('sha256', $key) . '.json';
 
-        $storage->record('active', 5, 60);
         $storage->record('expired', 5, 60);
-        \touch($path('expired'), \time() - 61);
+        $time += 60;
+        $storage->record('active', 5, 60);
         \file_put_contents($this->tempDir . '/other.json', '[]');
-        \touch($this->tempDir . '/other.json', \time() - 61);
+        \touch($this->tempDir . '/other.json', 1);
 
         self::assertSame(1, $storage->purge(60));
         self::assertFileDoesNotExist($path('expired'));
@@ -173,7 +176,7 @@ final class CorrelationTest extends TestCase
         // without a call of purge(): a new identity with every event must not leave a file behind forever
         for ($i = 0; $i < 2000; ++$i) {
             $storage->record('2001:db8::' . \dechex($i), 1, 60);
-            \touch($path('2001:db8::' . \dechex($i)), \time() - 61);
+            $time += 61;
         }
         self::assertLessThan(1500, \count((array) \glob($this->tempDir . '/corr_*.json')));
 
@@ -329,7 +332,74 @@ final class CorrelationTest extends TestCase
 
         $time = 5000 + 3600;
         self::assertSame(0, $long->getScore('attacker'));
-        self::assertSame(6, $storage->purge());
+        self::assertSame(6, $storage->purge(60));
+    }
+
+    public function testFileStoragePurgeLooksAtTheEventsAndNotOnlyAtTheTimestamp(): void
+    {
+        $storage = new FileStorage($this->tempDir);
+        $path = fn (string $key): string => $this->tempDir . '/corr_' . \hash('sha256', $key) . '.json';
+
+        // the timestamp of the expiry was not written, e.g. because the process was killed
+        $storage->record('interrupted', 5, 60);
+        \touch($path('interrupted'), \time() - 1);
+        // an older version, which is still running, wrote the file
+        \file_put_contents($path('old'), \json_encode([['time' => \time() - 10, 'score' => 5]]));
+        \touch($path('old'), \time() - 10);
+        // another process created the file and is about to write its first event
+        $handle = \fopen($path('new'), 'c+b');
+        self::assertIsResource($handle);
+        \flock($handle, \LOCK_EX);
+        \touch($path('new'), \time() - 1);
+
+        self::assertSame(0, $storage->purge(60));
+        self::assertSame(5, $storage->getScore('interrupted', 60));
+        self::assertSame(5, $storage->getScore('old', 60));
+        self::assertFileExists($path('new'));
+
+        \fclose($handle);
+        self::assertSame(0, $storage->purge(60), 'created, but not locked yet');
+        \touch($path('new'), \time() - 60);
+        self::assertSame(1, $storage->purge(60));
+    }
+
+    public function testFileStorageReportsADirectoryWithoutAccess(): void
+    {
+        $failures = new \ArrayObject();
+        $storage = new FileStorage($this->tempDir, onFailure: static function (\RuntimeException $e) use ($failures): void {
+            $failures->append($e->getMessage());
+        });
+        $storage->record('client', 5, 60);
+
+        \chmod($this->tempDir, 0600);
+        try {
+            if (@\stat($this->tempDir . '/.') !== false) {
+                self::markTestSkipped('Permissions are not enforced, e.g. for root.');
+            }
+            self::assertSame(0, $storage->getScore('client', 60));
+            self::assertCount(1, $failures);
+        } finally {
+            \chmod($this->tempDir, 0700);
+        }
+        self::assertSame(5, $storage->getScore('client', 60));
+    }
+
+    public function testFileStorageDoesNotReplaceEventsWhichItCannotRead(): void
+    {
+        $failures = new \ArrayObject();
+        $storage = new FileStorage($this->tempDir, onFailure: static function (\RuntimeException $e) use ($failures): void {
+            $failures->append($e->getMessage());
+        });
+
+        // PHP opens a directory for reading, but reading from it fails
+        $path = $this->tempDir . '/corr_' . \hash('sha256', 'client') . '.json';
+        \mkdir($path);
+        try {
+            self::assertSame(0, $storage->getScore('client', 60));
+            self::assertCount(1, $failures);
+        } finally {
+            \rmdir($path);
+        }
     }
 
     public function testFileStorageReadsFilesWithoutExpiry(): void

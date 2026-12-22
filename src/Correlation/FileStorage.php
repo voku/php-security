@@ -20,6 +20,7 @@ final readonly class FileStorage implements CorrelationStorageInterface
     private const int MAX_EVENTS = 1000;
     private const int MAX_FILE_BYTES = 262_144;
     private const int PURGE_EVERY_N_RECORDS = 100;
+    private const int MAX_OPEN_ATTEMPTS = 10;
 
     /** @var (\Closure(): int)|null */
     private ?\Closure $timeProvider;
@@ -51,32 +52,22 @@ final readonly class FileStorage implements CorrelationStorageInterface
     {
         // the client chooses the identities (e.g. every address of an IPv6 network), so the files of expired ones have to go
         if (\random_int(1, self::PURGE_EVERY_N_RECORDS) === 1) {
-            $this->purge();
+            $this->purge($ttlSeconds);
         }
 
         $path = $this->path($key);
-        if (\is_link($path)) {
-            $this->failed('the file is a symlink');
-
-            return $score;
-        }
-
-        $handle = @\fopen($path, 'c+b');
-        if ($handle === false) {
-            $this->failed('the file could not be opened for writing');
-
+        $handle = $this->open($path, 'c+b', \LOCK_EX);
+        if ($handle === null) {
             return $score;
         }
 
         try {
-            if (!\flock($handle, \LOCK_EX)) {
-                $this->failed('the file could not be locked');
-
-                return $score;
-            }
-
             $now = $this->now();
             $events = $this->readEvents($handle, $now, $ttlSeconds);
+            if ($events === null) {
+                // do not replace events which could not be read
+                return $score;
+            }
             $events[] = ['time' => $now, 'score' => $score, 'expires' => $now + $ttlSeconds];
             if (\count($events) > self::MAX_EVENTS) {
                 $events = \array_slice($events, -self::MAX_EVENTS);
@@ -85,7 +76,7 @@ final readonly class FileStorage implements CorrelationStorageInterface
             if (!self::writeEvents($handle, $events)) {
                 $this->failed('the events could not be written');
             }
-            // the modification time is the time when the last event expires, see purge()
+            // only a hint, so that purge() does not have to read this file before its last event expires
             @\touch($path, \max($now + $ttlSeconds, ...\array_column($events, 'expires')));
 
             return self::total($events, $now, $ttlSeconds);
@@ -98,42 +89,15 @@ final readonly class FileStorage implements CorrelationStorageInterface
     #[\Override]
     public function getScore(string $key, int $ttlSeconds): int
     {
-        $path = $this->path($key);
-        if (\is_link($path)) {
-            $this->failed('the file is a symlink');
-
-            return 0;
-        }
-        if (!\is_file($path)) {
-            // no events, unless the directory is gone
-            if (!\is_dir($this->directory)) {
-                $this->failed('the directory does not exist');
-            }
-
-            return 0;
-        }
-
-        $handle = @\fopen($path, 'rb');
-        if ($handle === false) {
-            \clearstatcache(true, $path);
-            if (\is_file($path)) {
-                // otherwise another process removed it in the meantime
-                $this->failed('the file could not be opened for reading');
-            }
-
+        $handle = $this->open($this->path($key), 'rb', \LOCK_SH);
+        if ($handle === null) {
             return 0;
         }
 
         try {
-            if (!\flock($handle, \LOCK_SH)) {
-                $this->failed('the file could not be locked');
-
-                return 0;
-            }
-
             $now = $this->now();
 
-            return self::total($this->readEvents($handle, $now, $ttlSeconds), $now, $ttlSeconds);
+            return self::total($this->readEvents($handle, $now, $ttlSeconds) ?? [], $now, $ttlSeconds);
         } finally {
             \flock($handle, \LOCK_UN);
             \fclose($handle);
@@ -152,11 +116,11 @@ final readonly class FileStorage implements CorrelationStorageInterface
     /**
      * Removes the files of all identities whose events are expired, record() does this for about every 100th event.
      *
-     * @param int|null $ttlSeconds not used anymore: every event expires with the window it was recorded for
+     * @param int $ttlSeconds length of the window for events without an own expiry (from version 0.1.1 and older)
      *
      * @return int number of removed files
      */
-    public function purge(?int $ttlSeconds = null): int
+    public function purge(int $ttlSeconds): int
     {
         $directory = @\opendir($this->directory);
         if ($directory === false) {
@@ -173,14 +137,99 @@ final readonly class FileStorage implements CorrelationStorageInterface
             }
 
             $path = $this->directory . '/' . $name;
-            $expires = \is_link($path) ? false : @\filemtime($path);
-            if ($expires !== false && $expires <= $now && @\unlink($path)) {
+            $modified = \is_link($path) ? false : @\filemtime($path);
+            if ($modified !== false && $modified <= $now && $this->removeExpired($path, $modified, $now, $ttlSeconds)) {
                 ++$removed;
             }
         }
         \closedir($directory);
 
         return $removed;
+    }
+
+    /**
+     * The events decide, not the modification time: it is also in the past while a new file is written.
+     */
+    private function removeExpired(string $path, int $modified, int $now, int $ttlSeconds): bool
+    {
+        $handle = @\fopen($path, 'r+b');
+        if ($handle === false) {
+            // removed by another process, or not accessible: then record() and getScore() report it
+            return false;
+        }
+
+        try {
+            if ((\fstat($handle)['size'] ?? 0) === 0 && $modified > $now - $ttlSeconds) {
+                // new: another process is about to lock it for its first event
+                return false;
+            }
+
+            // a file which is in use is not expired
+            return \flock($handle, \LOCK_EX | \LOCK_NB)
+                && self::isCurrentFile($handle, $path)
+                && $this->readEvents($handle, $now, $ttlSeconds) === []
+                && @\unlink($path);
+        } finally {
+            \flock($handle, \LOCK_UN);
+            \fclose($handle);
+        }
+    }
+
+    /**
+     * @param \LOCK_SH|\LOCK_EX $lock
+     *
+     * @return resource|null the locked file, null if there is none or after a failure
+     */
+    private function open(string $path, string $mode, int $lock)
+    {
+        for ($attempt = 0; $attempt < self::MAX_OPEN_ATTEMPTS; ++$attempt) {
+            \clearstatcache(true, $path);
+            if (\is_link($path)) {
+                $this->failed('the file is a symlink');
+
+                return null;
+            }
+
+            $handle = @\fopen($path, $mode);
+            if ($handle === false) {
+                \clearstatcache();
+                // "/.": a directory which cannot be entered looks like one without the file
+                if ($mode !== 'rb' || \file_exists($path) || !\is_dir($this->directory . '/.')) {
+                    $this->failed('the file could not be opened');
+                }
+
+                return null;
+            }
+            if (!\flock($handle, $lock)) {
+                \fclose($handle);
+                $this->failed('the file could not be locked');
+
+                return null;
+            }
+            if (self::isCurrentFile($handle, $path)) {
+                return $handle;
+            }
+
+            // removed while this process waited for the lock: events in it would be lost
+            \fclose($handle);
+        }
+
+        $this->failed('the file was removed again and again');
+
+        return null;
+    }
+
+    /**
+     * @param resource $handle
+     */
+    private static function isCurrentFile($handle, string $path): bool
+    {
+        \clearstatcache(true, $path);
+        $current = @\stat($path);
+        $opened = \fstat($handle);
+
+        return $current !== false && $opened !== false
+            && $current['ino'] === $opened['ino'] && $current['dev'] === $opened['dev'];
     }
 
     private function now(): int
@@ -198,12 +247,18 @@ final readonly class FileStorage implements CorrelationStorageInterface
      *
      * @param resource $handle
      *
-     * @return list<array{time: int, score: int, expires: int}>
+     * @return list<array{time: int, score: int, expires: int}>|null null if the file could not be read
      */
-    private function readEvents($handle, int $now, int $ttlSeconds): array
+    private function readEvents($handle, int $now, int $ttlSeconds): ?array
     {
         \rewind($handle);
-        $content = (string) \stream_get_contents($handle, self::MAX_FILE_BYTES);
+        $content = @\stream_get_contents($handle, self::MAX_FILE_BYTES);
+        $size = \fstat($handle)['size'] ?? null;
+        if ($content === false || $size === null || \strlen($content) < \min($size, self::MAX_FILE_BYTES)) {
+            $this->failed('the file could not be read');
+
+            return null;
+        }
         if ($content === '') {
             return [];
         }

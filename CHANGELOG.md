@@ -11,8 +11,8 @@
 - Security: `FileStorage` reports if it cannot read or write events: in the PHP error log, or to the new `onFailure`. Before,
   correlation stopped without a notice
 - Fix: trackers with different windows can use the same directory of a `FileStorage`. Before, the shorter one removed the
-  events of the longer one. `purge()` does not need the length of the window anymore. After the update, events of existing
-  files can be removed before the end of their window, once
+  events of the longer one
+- Fix: `FileStorage` does not lose an event anymore if another process removes the expired file at the same time
 - `InvisibleCharacterSanitizer` also removes soft hyphens, the marks U+200E, U+200F and U+061C, U+180E, and tag characters
   (besides the flags of England, Scotland and Wales)
 
