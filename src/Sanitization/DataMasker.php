@@ -222,7 +222,16 @@ final readonly class DataMasker
 
         if ($keyAlternatives !== []) {
             $keyPattern = '(?:' . \implode('|', $keyAlternatives) . ')';
-            $this->sensitiveKeyRegex = '#^' . $keyPattern . '$#i';
+            // Array keys: the word can be anywhere in the key (user[password], x[api][key][0]), after a prefix of any length.
+            $keyWords = [];
+            if ($longEscaped !== []) {
+                $keyWords[] = \implode('|', $longEscaped);
+            }
+            if ($shortEscaped !== []) {
+                $keyWords[] = '(?:(?<![A-Za-z\x80-\xff])|(?-i:(?<=[a-z])(?=[A-Z])))(?:' . \implode('|', $shortEscaped)
+                    . ')(?:(?![A-Za-z\x80-\xff])|(?-i:(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])))';
+            }
+            $this->sensitiveKeyRegex = '#' . \str_replace('[_-]?', '[^A-Za-z0-9]*+', \implode('|', $keyWords)) . '#i';
 
             $value = '(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)(?![A-Za-z0-9_])';
             $sq = '\'(?:[^\'\\\\]++|\\\\[\s\S])*+\'';
@@ -394,6 +403,18 @@ final readonly class DataMasker
      */
     public function mask(mixed $data, int $depth = 0): mixed
     {
+        /** @var \SplObjectStorage<\stdClass, \stdClass> $copies */
+        $copies = new \SplObjectStorage();
+
+        return $this->maskValue($data, $depth, $copies);
+    }
+
+    /**
+     * @param \SplObjectStorage<\stdClass, \stdClass> $copies the masked copy of each object, so that shared and cyclic
+     *                                                        objects are walked once
+     */
+    private function maskValue(mixed $data, int $depth, \SplObjectStorage $copies): mixed
+    {
         if ($depth >= 64) {
             return $this->mask;
         }
@@ -408,7 +429,7 @@ final readonly class DataMasker
                 if ($this->isSensitiveKey((string) $key)) {
                     $masked[$key] = $this->mask;
                 } else {
-                    $masked[$key] = $this->mask($value, $depth + 1);
+                    $masked[$key] = $this->maskValue($value, $depth + 1, $copies);
                 }
             }
 
@@ -416,13 +437,18 @@ final readonly class DataMasker
         }
 
         if ($data instanceof \JsonSerializable) {
-            return $this->mask($data->jsonSerialize(), $depth + 1);
+            return $this->maskValue($data->jsonSerialize(), $depth + 1, $copies);
         }
 
         if ($data instanceof \stdClass) {
+            if ($copies->offsetExists($data)) {
+                return $copies->offsetGet($data);
+            }
+
             $copy = new \stdClass();
+            $copies->offsetSet($data, $copy);
             foreach (\get_object_vars($data) as $key => $value) {
-                $copy->{$key} = $this->isSensitiveKey((string) $key) ? $this->mask : $this->mask($value, $depth + 1);
+                $copy->{$key} = $this->isSensitiveKey((string) $key) ? $this->mask : $this->maskValue($value, $depth + 1, $copies);
             }
 
             return $copy;
@@ -547,7 +573,8 @@ final readonly class DataMasker
             return true;
         }
 
-        return \preg_match($this->sensitiveKeyRegex, $key) === 1;
+        // Fail closed: on a PCRE error the key is sensitive.
+        return \preg_match($this->sensitiveKeyRegex, $key) !== 0;
     }
 
     private static function normalizeKey(string $key): string

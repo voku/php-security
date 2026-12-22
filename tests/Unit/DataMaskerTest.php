@@ -780,4 +780,76 @@ final class DataMaskerTest extends TestCase
             self::assertSame('{"cmd":"' . $key . '=\\"XXX\\""}', $masker->mask('{"cmd":"' . $key . '=\\"secret1\\""}'));
         }
     }
+
+    public function testSensitiveWordAnywhereInAnArrayKeyIsMasked(): void
+    {
+        $long = \str_repeat('segment_', 12) . 'password';
+        $masked = [
+            'user[password]', 'form[api_key]', 'form[api][key]', 'x[password][0]', 'pass[]', 'user password', 'password.hash',
+            'api.key', 'api key', 'newPass', 'user2pwd', $long,
+        ];
+        $kept = [
+            'user[name]', 'form[compass]', 'items[0][passenger]', 'bypass[mode]', 'co_author', 'author.name', 'api[monkey]',
+            'signal', "pass\u{e9}", "\u{e9}pass", "\xE9\xFF", 'grüße',
+        ];
+
+        $input = \array_fill_keys([...$masked, ...$kept], 'fixture');
+        $expected = \array_fill_keys($masked, 'XXX') + \array_fill_keys($kept, 'fixture');
+        self::assertSame($expected, (new DataMasker())->mask($input));
+        self::assertEquals((object) $expected, (new DataMasker())->mask((object) $input));
+
+        self::assertSame(
+            ['card[pin]' => 'XXX', 'shipping[method]' => 'standard'],
+            DataMasker::createStrict()->mask(['card[pin]' => '0000', 'shipping[method]' => 'standard']),
+        );
+        self::assertSame(
+            ['client.secret[v2]' => 'XXX', 'my credit card' => 'XXX', 'clientXsecret' => 'kept', 'password' => 'kept'],
+            (new DataMasker(['client.secret', 'credit card']))
+                ->mask(['client.secret[v2]' => 'a', 'my credit card' => 'b', 'clientXsecret' => 'kept', 'password' => 'kept']),
+        );
+    }
+
+    public function testVeryLongArrayKeysNeedLinearTime(): void
+    {
+        $start = \hrtime(true);
+        foreach (['ab_', 'aB', 'passw', 'api_', 'api[', 'authX', '['] as $unit) {
+            $key = \str_repeat($unit, \intdiv(1_048_576, \strlen($unit)));
+            self::assertSame([$key . 'x' => 'v'], (new DataMasker(['API_KEY', 'PASSWORD', 'AUTHOR']))->mask([$key . 'x' => 'v']));
+            self::assertSame([$key . '[password]' => 'XXX'], DataMasker::createStrict()->mask([$key . '[password]' => 'v']));
+        }
+        self::assertLessThan(4.0, (\hrtime(true) - $start) / 1e9);
+    }
+
+    public function testSharedAndCyclicObjectsAreMaskedOnce(): void
+    {
+        $shared = new \stdClass();
+        $shared->password = 'fixture';
+        $node = $shared;
+        for ($i = 0; $i < 40; ++$i) {
+            $node = (object) ['left' => $node, 'right' => $node];
+        }
+
+        $cycle = (object) ['secret' => 'fixture'];
+        $cycle->a = $cycle->b = [$cycle, $cycle];
+
+        $masked = (new DataMasker())->mask([$shared, $node, $cycle]);
+        self::assertIsArray($masked);
+        [$maskedShared, $maskedNode, $maskedCycle] = $masked;
+
+        self::assertEquals((object) ['password' => 'XXX'], $maskedShared);
+        for ($i = 0; $i < 40; ++$i) {
+            self::assertInstanceOf(\stdClass::class, $maskedNode);
+            self::assertSame($maskedNode->left, $maskedNode->right);
+            $maskedNode = $maskedNode->left;
+        }
+        self::assertSame($maskedShared, $maskedNode);
+
+        self::assertInstanceOf(\stdClass::class, $maskedCycle);
+        self::assertSame('XXX', $maskedCycle->secret);
+        self::assertSame([$maskedCycle, $maskedCycle], $maskedCycle->b);
+
+        // the objects of the caller stay as they are
+        self::assertSame('fixture', $shared->password);
+        self::assertSame('fixture', $cycle->secret);
+    }
 }
