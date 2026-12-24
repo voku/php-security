@@ -33,11 +33,15 @@ assets before changing them:
 
 ```sh
 composer install
-vendor/bin/agent-loop init host-status --agent=claude --format=json
-vendor/bin/agent-loop init install-assets --agent=claude --dry-run
+vendor/bin/agent-loop setup host-status --agent=claude --format=json
+vendor/bin/agent-loop setup install-assets --agent=claude --dry-run
 ```
 
-If the preview is appropriate, rerun `init install-assets --agent=claude`
+An existing checkout whose local `composer.lock` still holds an older Agent Loop
+refuses `composer install`. Run `composer update voku/agent-loop --with-all-dependencies`
+there instead.
+
+If the preview is appropriate, rerun `setup install-assets --agent=claude`
 without `--dry-run`. Recheck host status and follow its next action if it
 reports one. Start a fresh Claude Code session so it can load the assets.
 Do not reset existing project state or change a pinned experiment checkout
