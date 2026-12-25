@@ -9,7 +9,7 @@ Every place in a page needs its own filter. There is no filter which makes a tex
 | Link or image URL: `href="..."`, `src="..."`    | `Escaper::url($url)`                                    |
 | One value in a URL: `?q=...`                    | `rawurlencode($value)` or `http_build_query($values)`   |
 | Data in `<script>`                              | `Escaper::js($data)`                                    |
-| HTML from users, e.g. from a rich text editor   | `HtmlSanitizer::sanitize($html)`, only between tags     |
+| HTML from users, e.g. from a rich text editor   | see [HTML from users](#html-from-users), only between tags |
 | CSS, JavaScript code, tag and attribute names   | no filter: choose from a list of your own known values  |
 
 Escape when you write the page, not when you store the text: only then the place is known. If your template engine escapes
@@ -34,57 +34,73 @@ use voku\PhpSecurity\Escaping\Escaper;
 - `Escaper::attribute()` is not enough for `style`, `srcdoc` and event handlers such as `onclick`. Read the data from a `data-*`
   attribute in your script instead.
 
-## HtmlSanitizer
+## HTML from users
+
+|                 | `RepairingXssSanitizer`                              | `SymfonyHtmlSanitizer`                           |
+|-----------------|------------------------------------------------------|--------------------------------------------------|
+| For             | input which you trust a bit, e.g. from your editors  | input from anybody, e.g. comments                |
+| Removes         | what [voku/anti-xss] knows as an attack              | everything which is not in the list              |
+| Keeps           | everything else, e.g. `class`, `data-*`, own tags    | only allowed tags, attributes and URL schemes    |
+| Broken HTML     | is repaired by [voku/simple_html_dom]                | is repaired                                      |
+| Install         | `composer require voku/simple_html_dom`              | `composer require symfony/html-sanitizer`        |
 
 ```php
 use voku\PhpSecurity\Escaping\Escaper;
-use voku\PhpSecurity\Sanitization\HtmlSanitizer;
+use voku\PhpSecurity\Sanitization\RepairingXssSanitizer;
 use voku\PhpSecurity\Sanitization\SanitizationFailed;
 
-$sanitizer = new HtmlSanitizer();
+$sanitizer = new RepairingXssSanitizer(); // or new SymfonyHtmlSanitizer()
 
 try {
-    $html = $sanitizer->sanitize($comment)->value;
+    $html = $sanitizer->sanitize($article)->value;
 } catch (SanitizationFailed) {
-    $html = Escaper::html($comment);
+    $html = Escaper::html($article);
 }
 
-echo '<div class="comment">' . $html . '</div>';
+echo '<div class="article">' . $html . '</div>';
 ```
 
-It needs PHP 8.4 or newer and the extension `dom`; otherwise the constructor throws a `LogicException`, see `HtmlSanitizer::isSupported()`.
+- Insert the result only between tags, e.g. in a `div`. It is not safe in an attribute, in `<script>` or in `<style>`.
+- Do not change the result, e.g. with another HTML library or with `str_replace()`: a change can bring an attack back.
+- `wasModified` does not mean that there was an attack: it is also true if only the notation changed, e.g. from `<p>text` to
+  `<p>text</p>`.
+- Send a [Content-Security-Policy](components.md) as a second line of defense.
 
-It parses the text with the HTML5 parser of PHP, keeps only allowed tags and attributes, and writes new HTML from the result. So a
-broken text cannot change the rest of the page: all tags are closed and all values are quoted.
+### RepairingXssSanitizer
+
+It cleans the HTML, repairs it and cleans it again, until anti-xss finds nothing in the repaired HTML. If this is not the case after five
+repairs, it throws `SanitizationFailed`. So all tags are closed, all values are quoted, and anti-xss has the last word.
+
+- anti-xss knows attacks, not your page: `class`, `id` and `data-*` are kept, and scripts and styles of your page can use them. Some
+  libraries show a `data-*` value as HTML.
+- Pass your own `XssSanitizer` to change the rules, e.g. `new RepairingXssSanitizer(new XssSanitizer(['style']))` to keep `style`.
+- Use it for parts of a page, not for a whole page with `<html>` and `<body>`.
+- HTML with more than 255 nested tags is cut at this depth.
+- The `XssSanitizer` alone does not repair: an open tag or quote stays open and can change the rest of your page. Use it with
+  `isXssFound()` if you want to know whether there was an attack.
+
+### SymfonyHtmlSanitizer
+
+By default it keeps the tags and attributes which Symfony lists as safe, with relative URLs. Pass your own list with Symfony's
+`HtmlSanitizerConfig`:
 
 ```php
-$sanitizer = new HtmlSanitizer(
-    allowedTags: [...HtmlSanitizer::DEFAULT_TAGS, 'span' => ['class'], 'code' => ['class']],
-    globalAttributes: ['lang', 'title'],
-    urls: new UrlAllowlist(['https'], allowRelative: false),
+use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
+use voku\PhpSecurity\Sanitization\SymfonyHtmlSanitizer;
+
+$sanitizer = new SymfonyHtmlSanitizer(
+    (new HtmlSanitizerConfig())
+        ->allowElement('p')
+        ->allowElement('a', ['href'])
+        ->allowLinkSchemes(['https']),
 );
 ```
 
-- The content of other tags is kept, e.g. `<foo>text</foo>` becomes `text`. Scripts, styles, frames, SVG, MathML and templates are removed
-  with their content; these tags and event handlers, `style`, `srcdoc` and `srcset` cannot be allowed.
-- `class`, `id`, `name` and `data-*` are not allowed by default. They run no code by themselves, but scripts and styles of your page can use them:
-  some libraries show a `data-*` value as HTML. Allow only names which your page does not use in this way.
+- Symfony cuts a text which is too long, and returns an empty text for malformed UTF-8. This class throws `SanitizationFailed` instead. The
+  limit is 100,000 bytes, or the `maxInputLength` of your config (Symfony's default is 20,000).
+- The content of a tag which is not allowed is removed too. Use `blockElement()` in your config to keep the content.
 - Images are allowed by default. They load from any host, so the host sees the readers, and a relative URL calls your own
-  application. Remove `img` from the list if you do not want this.
-- Insert the result only between tags, e.g. in a `div`. It is not safe in an attribute, in `<script>` or in `<style>`.
-- `wasModified` does not mean that there was an attack: it is also true if only the notation changed, e.g. from `<BR>` to `<br>`.
-- `SanitizationFailed` is thrown for texts above 100,000 bytes (`maxBytes`) and for texts which can need more than about 100 MB in the parser
-  (`maxMemory`). A few KB of open formatting tags are enough for that, and PHP would stop at its `memory_limit`. If you raise
-  the limits, do it only for trusted authors.
+  application.
 
-## Which one: HtmlSanitizer or XssSanitizer?
-
-|                     | `HtmlSanitizer`                         | `XssSanitizer` ([voku/anti-xss](https://github.com/voku/anti-xss)) |
-|---------------------|-----------------------------------------|--------------------------------------------------------------------|
-| Works with          | HTML5 parser and a list of allowed tags | patterns for known attacks                                         |
-| Keeps               | only what you allow                     | everything which is not known as an attack                         |
-| Broken HTML         | is repaired                             | stays broken; a quoted value can become HTML                       |
-| Detects attacks     | no                                      | yes, `isXssFound()`                                                |
-| PHP                 | 8.4 or newer                            | 8.3 or newer                                                       |
-
-For HTML from users, prefer the `HtmlSanitizer`. Send a [Content-Security-Policy](components.md) as a second line of defense.
+[voku/anti-xss]: https://github.com/voku/anti-xss
+[voku/simple_html_dom]: https://github.com/voku/simple_html_dom

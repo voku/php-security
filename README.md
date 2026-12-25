@@ -30,8 +30,8 @@ Needs PHP 8.3 or newer. Laravel projects (up to and including Laravel 13) cannot
 - **Build on focused components.** Use guards for NUL bytes, headers and paths, XSS sanitization powered by
   [voku/anti-xss](https://github.com/voku/anti-xss), trusted-proxy client IP resolution, upload checks with ClamAV,
   CSRF tokens, session handling, and optional response headers.
-- **Escape for the right place.** Use `Escaper` for HTML, attributes, URLs and JavaScript, and `HtmlSanitizer` (PHP 8.4 or newer) to keep
-  only allowed tags of HTML from users. See [safe output](docs/output.md).
+- **Escape for the right place.** Use `Escaper` for HTML, attributes, URLs and JavaScript. For HTML from users, remove attacks and repair
+  the HTML, or keep only allowed tags. See [safe output](docs/output.md).
 - **Migrate away from RSA.** Replace `openssl_public_encrypt()` where the same application encrypts and decrypts, with
   versioned symmetric encryption, key rotation and a migration path for existing values. Find what to migrate with
   `CryptoScanner` and the [PHP post-quantum skill](skills/php-post-quantum/SKILL.md).

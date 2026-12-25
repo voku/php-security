@@ -5,8 +5,9 @@ The components can be used independently or together. They do not automatically 
 - **Guards:** `NullByteGuard`, `HeaderValueGuard` and `PathGuard` reject invalid inputs by throwing `GuardViolation`.
   `PathGuard::resolveInside()` resolves existing paths and follows symlinks before checking containment; the directory
   must remain stable between the check and use.
-- **Safe output:** `Escaper` escapes a text for one place in a page: HTML, attributes, URLs or JavaScript. `HtmlSanitizer` keeps only
-  allowed tags and attributes of untrusted HTML (needs PHP 8.4). See [Safe output](output.md).
+- **Safe output:** `Escaper` escapes a text for one place in a page: HTML, attributes, URLs or JavaScript. For HTML from
+  users, `RepairingXssSanitizer` removes known attacks and repairs the HTML, and `SymfonyHtmlSanitizer` keeps only allowed tags and
+  attributes. See [Safe output](output.md).
 - **Sanitizers:** `XssSanitizer` uses `voku/anti-xss` and returns a value with a modification flag.
   `InvisibleCharacterSanitizer` removes selected invisible characters. Sanitization does not replace contextual output
   encoding or validation. `DataMasker` can reduce exposure in arrays and recognizable text, but text masking is best
