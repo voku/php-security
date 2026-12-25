@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - New: `RepairingXssSanitizer` removes known attacks with `voku/anti-xss` and then repairs the HTML with `voku/simple_html_dom`. It returns the
   result only if anti-xss finds nothing in the repaired HTML and a second repair changes nothing
