@@ -47,9 +47,9 @@ final readonly class UrlAllowlist
             return \in_array(\strtolower(\substr($beforePath, 0, $colon)), $this->schemes, true);
         }
 
-        // "//host", also with "\", has the scheme of the page
+        // "//host", also with "\", has the scheme of the page, which can be both
         if (\strspn($url, '/\\') >= 2) {
-            return \in_array('https', $this->schemes, true) || \in_array('http', $this->schemes, true);
+            return \in_array('https', $this->schemes, true) && \in_array('http', $this->schemes, true);
         }
 
         return $this->allowRelative;

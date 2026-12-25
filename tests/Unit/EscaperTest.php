@@ -117,6 +117,15 @@ final class EscaperTest extends TestCase
         }
     }
 
+    public function testOnlyHttps(): void
+    {
+        $allowlist = new UrlAllowlist(['https']);
+
+        self::assertTrue($allowlist->allows('https://example.com'));
+        self::assertTrue($allowlist->allows('/path'));
+        self::assertFalse($allowlist->allows('//example.com'), 'This is "http:" in a page with "http:".');
+    }
+
     public function testWithoutHttp(): void
     {
         $allowlist = new UrlAllowlist(['mailto']);
