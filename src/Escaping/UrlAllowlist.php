@@ -38,8 +38,8 @@ final readonly class UrlAllowlist
 
     public function allows(string $url): bool
     {
-        // browsers ignore these characters at the start or everywhere, e.g. "java\nscript:"
-        $url = \str_replace(\array_map(\chr(...), \range(0, 32)), '', $url);
+        // browsers ignore spaces and control characters at both ends, and line breaks and tabs everywhere, e.g. "java\nscript:"
+        $url = \str_replace(["\t", "\n", "\r"], '', \trim($url, "\0..\x20"));
 
         $beforePath = \substr($url, 0, \strcspn($url, '/\\?#'));
         $colon = \strpos($beforePath, ':');

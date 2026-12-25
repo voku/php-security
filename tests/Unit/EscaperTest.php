@@ -86,14 +86,14 @@ final class EscaperTest extends TestCase
         foreach (['https://example.com', 'HTTP://example.com', 'mailto:a@example.com', 'tel:+49123', '//example.com/x', '/\\example.com', "ht\ntps://example.com", ' https://example.com'] as $url) {
             yield 'absolute ' . \json_encode($url) => [$url, true, true];
         }
-        foreach (['', '/a', 'a/b:c', '?a=b:c', '#a:b', './a:b', 'a\\b:c', 'a', "\u{A0}a"] as $url) {
+        foreach (['', '/a', 'a/b:c', '?a=b:c', '#a:b', './a:b', 'a\\b:c', 'a', "\u{A0}a", '/ /example.com'] as $url) {
             yield 'relative ' . \json_encode($url) => [$url, true, false];
         }
         foreach (
             [
                 'javascript:alert(1)', 'JavaScript:alert(1)', "java\tscript:alert(1)", "java\r\nscript\n:alert(1)", " \x01javascript:alert(1)",
                 "\0javascript:alert(1)", "\u{A0}javascript:alert(1)", "\u{FEFF}javascript:alert(1)", 'vbscript:x', 'data:text/html,x', 'blob:x',
-                'file:///etc/passwd', 'view-source:javascript:x', 'a:b', ':a', '1:2', 'https&colon;x:y',
+                'file:///etc/passwd', 'view-source:javascript:x', 'a:b', ':a', '1:2', 'https&colon;x:y', 'ht tps://example.com', "https\0:x", 'https ://example.com',
             ] as $url
         ) {
             yield 'not allowed ' . \json_encode($url) => [$url, false, false];
