@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- New: `HtmlSanitizer` keeps only allowed tags and attributes of untrusted HTML. It uses the HTML5 parser of PHP instead of patterns and
+  needs PHP 8.4 or newer; all other classes still work with PHP 8.3
+- New: `Escaper` with one method for each place in a page: `html()`, `attribute()`, `url()` and `js()`
+- New: `UrlAllowlist` checks the scheme of URLs for links and images in the way in which browsers read it
+- Documentation: [which filter for which place in a page](docs/output.md)
+
 ## 0.3.0
 
 After a second review of the encryption. The format did not change: all `psec1.` values stay readable.

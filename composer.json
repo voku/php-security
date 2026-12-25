@@ -34,6 +34,7 @@
         "voku/agent-loop": "^0.23.3"
     },
     "suggest": {
+        "ext-dom": "Needed for the HtmlSanitizer, with PHP 8.4 or newer",
         "ext-fileinfo": "Needed for the UploadValidator",
         "ext-openssl": "Needed for RsaPrivateKeyDecryptor",
         "ext-sodium": "Needed for SymmetricEncrypter",

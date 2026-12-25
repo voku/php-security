@@ -3,4 +3,6 @@ includes:
     - vendor/phpstan/phpstan-strict-rules/rules.neon
 parameters:
     level: max
+    # the HtmlSanitizer uses classes of PHP 8.4; without this, the analysis fails on PHP 8.3
+    phpVersion: 80400
     paths: [src, tests, bin/php-security]
