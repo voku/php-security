@@ -68,8 +68,8 @@ echo '<div class="article">' . $html . '</div>';
 
 ### RepairingXssSanitizer
 
-It cleans the HTML, repairs it and cleans it again, until anti-xss finds nothing in the repaired HTML. If this is not the case after five
-repairs, it throws `SanitizationFailed`. So all tags are closed, all values are quoted, and anti-xss has the last word.
+It cleans the HTML, repairs it and cleans it again, until neither anti-xss nor the repair changes the result anymore. If this is not the
+case after five rounds, it throws `SanitizationFailed`. So all tags are closed, all values are quoted, and anti-xss has the last word.
 
 - anti-xss knows attacks, not your page: `class`, `id` and `data-*` are kept, and scripts and styles of your page can use them. Some
   libraries show a `data-*` value as HTML.

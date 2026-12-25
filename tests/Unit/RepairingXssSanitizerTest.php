@@ -46,7 +46,7 @@ final class RepairingXssSanitizerTest extends TestCase
         yield 'open tags' => ['<b>open <i>tags', '<b>open <i>tags</i></b>'];
         yield 'open paragraphs' => ['<p>one<p>two', '<p>one</p><p>two</p>'];
         yield 'end tag of the page' => ['one</div>two', 'onetwo'];
-        yield 'missing quotes' => ['<a href=/x title=y>x</a>', '<a href="/x" title="y">x</a>'];
+        yield 'missing quotes' => ['<p title=x lang=en>y</p>', '<p title="x" lang="en">y</p>'];
         yield 'open quote' => ['<p>x</p><a title="y', '<p>x</p>&lt;a '];
         yield 'script' => ['<p>one<script>alert(1)</script>', '<p>one</p>'];
         yield 'event handler' => ['<p onclick="alert(1)">one', '<p>one</p>'];
@@ -61,7 +61,42 @@ final class RepairingXssSanitizerTest extends TestCase
         $html = '<b `= onfoo="<br>`>x</b>';
 
         self::assertStringContainsString('onfoo=', (new XssSanitizer())->sanitize($html)->value);
-        self::assertSame('<b></b>', (new RepairingXssSanitizer())->sanitize($html)->value);
+        self::assertSame(0, $this->countInPage((new RepairingXssSanitizer())->sanitize($html)->value, '//*[@onfoo]'));
+    }
+
+    #[DataProvider('brokenHtmlProvider')]
+    public function testBrokenHtmlDoesNotChangeTheRestOfThePage(string $html): void
+    {
+        $result = (new RepairingXssSanitizer())->sanitize($html)->value;
+
+        self::assertSame(1, $this->countInPage($result, '/html/body/i[@id="next"]'), $result);
+    }
+
+    /**
+     * INFO: the result of such HTML depends on the version of libxml.
+     *
+     * @return iterable<int, array{string}>
+     */
+    public static function brokenHtmlProvider(): iterable
+    {
+        yield ['<b>x'];
+        yield ['</div><b>x'];
+        yield ['<p title="x'];
+        yield ['<p javascript:x title="><b>x">y</p>'];
+        yield ['<p a/=title="><b>x">y</p>'];
+        yield ['<p langdocument.cookie / =title="><b>x">y</p>'];
+        yield ['<table><b><td>x'];
+        yield ['<!-- x'];
+    }
+
+    private function countInPage(string $html, string $xpath): int
+    {
+        $document = new \DOMDocument();
+        $document->loadHTML('<!DOCTYPE html><html><body><div>' . $html . '</div><i id="next">y</i></body></html>', \LIBXML_NOERROR);
+        $nodes = (new \DOMXPath($document))->query($xpath);
+        self::assertInstanceOf(\DOMNodeList::class, $nodes);
+
+        return $nodes->length;
     }
 
     public function testUsesTheGivenSanitizer(): void

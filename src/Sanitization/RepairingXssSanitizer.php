@@ -42,17 +42,18 @@ final readonly class RepairingXssSanitizer
     public function sanitize(string $html): SanitizationResult
     {
         // The repair changes the text, and this can bring an attack back. So anti-xss must have the last word: the result is only used
-        // if anti-xss changes nothing in the repaired HTML.
+        // if anti-xss changes nothing in the repaired HTML. The second repair is needed because libxml can write attributes such as
+        // "=title" which are read in another way the next time.
         $clean = $this->xssSanitizer->sanitize($html)->value;
         for ($repairs = 0; $repairs < self::MAX_REPAIRS; ++$repairs) {
             $repaired = $this->repair($clean);
             $clean = $this->xssSanitizer->sanitize($repaired)->value;
-            if ($clean === $repaired) {
+            if ($clean === $repaired && $this->repair($clean) === $clean) {
                 return new SanitizationResult($clean, $clean !== $html);
             }
         }
 
-        throw new SanitizationFailed('The HTML still contains something to remove after the repair.');
+        throw new SanitizationFailed('The HTML still changes after the repair.');
     }
 
     private function repair(string $html): string
