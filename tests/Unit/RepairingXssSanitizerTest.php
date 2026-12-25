@@ -67,9 +67,11 @@ final class RepairingXssSanitizerTest extends TestCase
     #[DataProvider('brokenHtmlProvider')]
     public function testBrokenHtmlDoesNotChangeTheRestOfThePage(string $html): void
     {
-        $result = (new RepairingXssSanitizer())->sanitize($html)->value;
+        $sanitizer = new RepairingXssSanitizer();
+        $result = $sanitizer->sanitize($html)->value;
 
         self::assertSame(1, $this->countInPage($result, '/html/body/i[@id="next"]'), $result);
+        self::assertSame($result, $sanitizer->sanitize($result)->value, 'The result is read in the same way again.');
     }
 
     /**
