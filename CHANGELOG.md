@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- New: `RepairingXssSanitizer` removes known attacks with `voku/anti-xss` and then repairs the HTML with `voku/simple_html_dom`. It returns the
+  result only if anti-xss finds nothing in the repaired HTML and a second repair changes nothing
+- New: `SymfonyHtmlSanitizer` keeps only allowed tags and attributes with `symfony/html-sanitizer`. Both packages are optional
+- New: `Escaper` with one method for each place in a page: `html()`, `attribute()`, `url()` and `js()`
+- New: `UrlAllowlist` checks the scheme of URLs for links and images in the way in which browsers read it
+- Documentation: [which filter for which place in a page](docs/output.md)
+
 ## 0.3.0
 
 After a second review of the encryption. The format did not change: all `psec1.` values stay readable.
