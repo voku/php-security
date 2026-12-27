@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace voku\PhpSecurity\Laravel;
 
 use Illuminate\Contracts\Config\Repository;
-use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Log\LogManager;
@@ -50,7 +49,7 @@ final class PhpSecurityServiceProvider extends ServiceProvider
         // for input which is not part of a request, e.g. of a queued job
         $this->app->bind(SecurityMonitor::class, static fn (Container $app): SecurityMonitor => $app->make(SecurityProfile::class)->buildMonitor());
         $this->app->bind(VirusScanner::class, static fn (Container $app): VirusScanner => $app->make(Configuration::class)->scanner
-            ?? throw new BindingResolutionException('There is no virus scanner: set CLAMAV_ADDRESS, bind your own VirusScanner, or decide against a scan with withoutVirusScan().'));
+            ?? throw new NoVirusScanner());
     }
 
     public function boot(): void

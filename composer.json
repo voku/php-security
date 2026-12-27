@@ -40,7 +40,7 @@
         "ext-fileinfo": "Needed for the UploadValidator",
         "ext-openssl": "Needed for RsaPrivateKeyDecryptor",
         "ext-sodium": "Needed for SymmetricEncrypter",
-        "laravel/framework": "Version 12 or 13: the service provider, middleware, validation rules and command are used automatically",
+        "laravel/framework": "Version 12 or 13, for the middleware and the validation rules. Laravel finds the service provider itself, see docs/laravel.md for the rest",
         "psr/event-dispatcher": "Needed for the PSR-14 reporter",
         "psr/http-factory": "Needed for the PSR-15 middleware",
         "psr/http-message": "Needed for the PSR-15 middleware",

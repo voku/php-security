@@ -73,6 +73,7 @@ final class HttpFoundationRequestTest extends TestCase
         yield 'long json which says it is a form' => [self::jsonAsForm('{"x[y]":1,"a":"' . \str_repeat('x', 20) . '"}'), true];
         yield 'empty json object' => [self::json('{}'), false];
         yield 'empty json list' => [self::json('[]'), false];
+        yield 'json null' => [self::json('null'), false];
         yield 'json type without a body' => [self::json(''), false];
         yield 'json with a parameter' => [self::json('{"a":1}', 'Application/Problem+JSON; charset=utf-8'), false];
         yield 'broken json' => [self::json('{"a":'), true];

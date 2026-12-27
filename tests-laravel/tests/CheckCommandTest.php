@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace voku\PhpSecurity\Tests\Laravel;
 
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
@@ -50,6 +51,17 @@ final class CheckCommandTest extends LaravelTestCase
         $this->laravel()->forgetInstance(VirusScanner::class);
         $this->configure(['clamav' => ['address' => 'unix:///nowhere/clamd.ctl']]);
         self::assertStringContainsString('SafeUpload accepts no file', $this->check(1));
+    }
+
+    public function testAScannerWhichCannotBeCreatedIsAnError(): void
+    {
+        Route::post('inspected', static fn (): string => '')->middleware(InspectRequest::class);
+        // e.g. because something that your own scanner needs is not bound
+        $this->laravel()->bind(VirusScanner::class, static fn (Container $app): mixed => $app->make('missing-client'));
+
+        $output = $this->check(1);
+        self::assertStringContainsString('The virus scanner cannot be created', $output);
+        self::assertStringNotContainsString('CLAMAV_ADDRESS is not set', $output);
     }
 
     public function testAMistakeInTheConfigurationIsExplained(): void

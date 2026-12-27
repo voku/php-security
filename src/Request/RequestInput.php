@@ -180,6 +180,7 @@ final readonly class RequestInput
 
     /**
      * For Symfony and Laravel. The request is not changed, and of a body which is neither a form nor JSON, only the first byte is read.
+     * If you created the request with a stream of your own as the body, the stream itself stands somewhere else afterwards.
      *
      * @param int $maxJsonBytes a longer JSON body counts as unparsed, unless the framework has already decoded it (as Laravel does)
      */
@@ -209,10 +210,9 @@ final readonly class RequestInput
         if ($body === [] && $jsonInForm === [] && !$hasUnparsedBody) {
             $isJson = self::isJsonContentType($contentType);
             $raw = \stream_get_contents($request->getContent(true), $isJson ? $maxJsonBytes + 1 : 1);
-            $decoded = $isJson && $raw !== false && \strlen($raw) <= $maxJsonBytes ? \json_decode($raw, true) : null;
-            if ($decoded !== null) {
-                // also a single value like "text", which is valid JSON
-                $body = (array) $decoded;
+            if ($isJson && $raw !== false && \strlen($raw) <= $maxJsonBytes && \json_validate($raw)) {
+                // also a single value like "text" or null, which is valid JSON
+                $body = (array) \json_decode($raw, true);
             } else {
                 $contentLength = $request->headers->get('Content-Length');
                 $hasBody = $raw !== '' // also if it could not be read

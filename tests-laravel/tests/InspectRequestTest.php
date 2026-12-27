@@ -310,6 +310,8 @@ final class InspectRequestTest extends LaravelTestCase
         // without the check, this would exclude every rule
         yield 'unknown key of an exclusion' => [['exclusions' => [['field' => 'html', 'rule' => 'XSS-001']]], 'not "rule"'];
         yield 'rules as text' => [['exclusions' => [['field' => 'html', 'rules' => 'XSS-001']]], '"exclusions: rules" must be a list'];
+        yield 'rules without a value' => [['exclusions' => [['field' => 'html', 'rules' => null]]], '"exclusions: rules" must be a list'];
+        yield 'source without a value' => [['exclusions' => [['field' => 'html', 'source' => null]]], '"exclusions: source" must be a text'];
         yield 'exclusion without a field' => [['exclusions' => [['rules' => ['XSS-001']]]], '"exclusions: field" must be a text'];
         yield 'exclusions without a list' => [['exclusions' => ['field' => 'html']], '"exclusions" must be a list'];
         yield 'source' => [['exclusions' => [['field' => 'html', 'source' => 'post']]], 'must be one of query, body'];
@@ -318,6 +320,7 @@ final class InspectRequestTest extends LaravelTestCase
         yield 'opaque body with a leading slash' => [['opaque_bodies' => ['/webhook']], 'without a leading slash, not "/webhook"'];
         // both would exclude everything below "article" or everything at all
         yield 'everything below in the middle' => [['exclusions' => [['field' => 'article.**.html']]], '"**" only at the end'];
+        yield 'everything below, but with a dot at the end' => [['exclusions' => [['field' => 'article.**.']]], '"**" only at the end'];
         yield 'everything below at the start' => [['exclusions' => [['field' => '**.html']]], '"**" only at the end'];
         yield 'opaque bodies' => [['opaque_bodies' => 'webhook'], '"opaque_bodies" must be a list'];
         yield 'limit' => [['limits' => ['depth' => 0]], '"limits.depth" must be a positive number'];

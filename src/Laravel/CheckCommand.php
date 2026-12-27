@@ -79,10 +79,14 @@ final class CheckCommand extends Command
     {
         try {
             $scanner = $this->laravel->make(VirusScanner::class);
-        } catch (BindingResolutionException) {
+        } catch (NoVirusScanner) {
             $this->components->twoColumnDetail('Virus scanner', 'none (CLAMAV_ADDRESS is not set)');
 
             return true;
+        } catch (BindingResolutionException $exception) {
+            $this->components->error('The virus scanner cannot be created, so SafeUpload accepts no file: ' . $exception->getMessage());
+
+            return false;
         }
 
         $file = \tempnam(\sys_get_temp_dir(), 'php-security');

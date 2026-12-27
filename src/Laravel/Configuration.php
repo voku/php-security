@@ -63,10 +63,11 @@ final readonly class Configuration
         $pathExclusions = [];
         foreach (self::items($options['exclusions'] ?? [], 'exclusions') as $item) {
             $item = self::map($item, 'exclusions', ['field', 'rules', 'source', 'paths']);
+            // null is a mistake here too: it must not silently exclude every rule or every source
             $exclusion = Exclusion::field(
                 self::field($item['field'] ?? null),
-                self::texts($item['rules'] ?? [], 'exclusions: rules'),
-                isset($item['source']) ? self::source($item['source']) : null,
+                \array_key_exists('rules', $item) ? self::texts($item['rules'], 'exclusions: rules') : [],
+                \array_key_exists('source', $item) ? self::source($item['source']) : null,
             );
             if (\array_key_exists('paths', $item)) {
                 $pathExclusions[] = [self::paths($item['paths'], 'exclusions: paths'), $exclusion];
@@ -175,7 +176,7 @@ final readonly class Configuration
     {
         $path = self::text($value, 'exclusions: field');
         // "article.**.html" would exclude the whole article
-        if (\str_contains(\substr($path, 0, -1), '**.')) {
+        if (\in_array('**', \array_slice(\explode('.', $path), 0, -1), true)) {
             throw self::invalid('exclusions: field', \sprintf('a path with "**" only at the end, not "%s"', $path));
         }
 
