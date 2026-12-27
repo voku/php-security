@@ -4,3 +4,5 @@ includes:
 parameters:
     level: max
     paths: [src, tests, bin/php-security]
+    # needs Laravel, see tests-laravel/phpstan.neon
+    excludePaths: [src/Laravel]

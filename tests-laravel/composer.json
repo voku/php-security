@@ -1,0 +1,32 @@
+{
+    "name": "voku/php-security-laravel-tests",
+    "description": "A Laravel application of its own, so that the library itself does not need Laravel.",
+    "license": "MIT",
+    "type": "project",
+    "repositories": [
+        {"type": "path", "url": ".."}
+    ],
+    "require": {
+        "voku/php-security": "@dev"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^10.0 || ^11.0",
+        "phpstan/phpstan": "^2.1",
+        "phpstan/phpstan-phpunit": "^2.0",
+        "phpstan/phpstan-strict-rules": "^2.0",
+        "phpunit/phpunit": "^12.0"
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "voku\\PhpSecurity\\Tests\\Laravel\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "phpstan": "phpstan analyse --memory-limit=1G",
+        "ci": ["@test", "@phpstan"]
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

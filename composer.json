@@ -3,7 +3,7 @@
     "description": "Framework-independent security helpers: intrusion detection (IDS) with pluggable reporting, input guards, upload checks, XSS cleaning and trusted-proxy client IPs.",
     "type": "library",
     "license": "MIT",
-    "keywords": ["security", "ids", "intrusion-detection", "xss", "sql-injection", "null-byte", "psr-3", "psr-14", "psr-15", "trusted-proxy", "siem", "fail2ban"],
+    "keywords": ["security", "ids", "intrusion-detection", "xss", "sql-injection", "null-byte", "psr-3", "psr-14", "psr-15", "laravel", "trusted-proxy", "siem", "fail2ban"],
     "homepage": "https://github.com/voku/php-security",
     "support": {
         "issues": "https://github.com/voku/php-security/issues",
@@ -32,6 +32,7 @@
         "psr/http-message": "^1.1 || ^2.0",
         "psr/http-server-middleware": "^1.0",
         "symfony/html-sanitizer": "^7.4 || ^8.0",
+        "symfony/http-foundation": "^7.4 || ^8.0",
         "voku/agent-loop": "^0.23.3",
         "voku/simple_html_dom": "^5.1.9"
     },
@@ -39,11 +40,13 @@
         "ext-fileinfo": "Needed for the UploadValidator",
         "ext-openssl": "Needed for RsaPrivateKeyDecryptor",
         "ext-sodium": "Needed for SymmetricEncrypter",
+        "laravel/framework": "Version 12 or 13, for the middleware and the validation rules. Laravel finds the service provider itself, see docs/laravel.md for the rest",
         "psr/event-dispatcher": "Needed for the PSR-14 reporter",
         "psr/http-factory": "Needed for the PSR-15 middleware",
         "psr/http-message": "Needed for the PSR-15 middleware",
         "psr/http-server-middleware": "Needed for the PSR-15 middleware",
         "symfony/html-sanitizer": "Needed for the SymfonyHtmlSanitizer, which keeps only allowed tags",
+        "symfony/http-foundation": "Needed for RequestInput::fromHttpFoundation()",
         "voku/simple_html_dom": "Needed for the RepairingXssSanitizer, which repairs broken HTML"
     },
     "autoload": {
@@ -61,7 +64,16 @@
         "test": "phpunit --testsuite unit",
         "test:fail2ban": "phpunit --testsuite integration --fail-on-skipped",
         "phpstan": "phpstan analyse --memory-limit=512M",
-        "ci": ["@composer validate --strict", "@test", "@phpstan"]
+        "ci": ["@composer validate --strict", "@test", "@phpstan"],
+        "ci:laravel": [
+            "@composer update --working-dir=tests-laravel --no-interaction",
+            "@composer --working-dir=tests-laravel ci"
+        ]
+    },
+    "extra": {
+        "laravel": {
+            "providers": ["voku\\PhpSecurity\\Laravel\\PhpSecurityServiceProvider"]
+        }
     },
     "config": {
         "sort-packages": true

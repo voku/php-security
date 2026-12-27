@@ -12,8 +12,10 @@ It works with custom PHP applications and provides building blocks for ecosystem
 composer require voku/php-security
 ```
 
-Needs PHP 8.3 or newer. Laravel projects (up to and including Laravel 13) cannot install it yet: Laravel requires
-`voku/portable-ascii` ^2.0, this package needs ^3.0.
+For Laravel, add `-W` to this command.
+
+Needs PHP 8.3 or newer. For Laravel 12 and 13 there is a service provider with middleware, validation rules and a virus scan, see
+[Laravel](docs/laravel.md).
 
 ## Security that grows with your application
 
@@ -26,7 +28,7 @@ Needs PHP 8.3 or newer. Laravel projects (up to and including Laravel 13) cannot
 - **Try the next level before you enforce it.** `withPreview()` records what a stricter level would decide, and
   `php-security level:advise` shows what each level would block of your recorded reports.
 - **Bring your own tools.** Send reports to PSR-3 loggers, PSR-14 listeners, JSON Lines or your own reporter. Integrate with
-  PSR-15 middleware or use the components directly.
+  PSR-15 or [Laravel](docs/laravel.md) middleware, or use the components directly.
 - **Build on focused components.** Use guards for NUL bytes, headers and paths, XSS sanitization powered by
   [voku/anti-xss](https://github.com/voku/anti-xss), trusted-proxy client IP resolution, upload checks with ClamAV,
   CSRF tokens, session handling, and optional response headers.
@@ -44,6 +46,7 @@ see observe-mode findings. Start with [integration and rollout](docs/integration
 ## Documentation
 
 - [Integration and rollout](docs/integration.md) — request handling, framework integration and gradual enforcement
+- [Laravel](docs/laravel.md) — middleware, configuration, uploads with a virus scan, and rules for text from users
 - [Detection](docs/detection.md) — rules, limits, levels, false positives and custom rules
 - [Reporting](docs/reporting.md) — loggers, events, privacy and report format
 - [Safe output](docs/output.md) — which filter for which place in a page, escaping and HTML from users

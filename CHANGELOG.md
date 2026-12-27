@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0
+
+- New: [adapter for Laravel](docs/laravel.md) with the middleware `InspectRequest`, `config/php-security.php`, the validation rules `SafeUpload`
+  (type, size and virus scan) and `PlainText`, and `php artisan php-security:check`. Nothing is inspected until you add the middleware.
+  For Laravel 12 and 13. Composer needs `-W` to install it, and slugs stay the same
+- New: `RequestInput::fromHttpFoundation()` for Symfony and Laravel, and `withoutBody()` for bodies which nobody can inspect
+- Security: JSON whose content type says that it is a form is inspected completely. PHP reads only a part of such a body as a form, so
+  `fromGlobals()`, `fromGlobalsWithJsonFallback()` and `fromPsr7()` missed the rest, but an application which decodes the body itself gets all of it.
+  A list was only reported as "not inspected". `fromPsr7()` can do this only if the body can be read again
+- Fix: `fromGlobalsWithJsonFallback()` inspects JSON which is only a text, a number or `null`, and no longer reports it as "not inspected"
+
 ## 0.4.0
 
 - New: `RepairingXssSanitizer` removes known attacks with `voku/anti-xss` and then repairs the HTML with `voku/simple_html_dom`. It returns the

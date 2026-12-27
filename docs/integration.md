@@ -25,8 +25,10 @@ see [detection](detection.md) and [reporting](reporting.md).
 and `Proxy-Authorization`, and the names and media types of uploaded files as sent by the client. The levels below Strict
 only inspect the `User-Agent` and `Referer` headers. Uploaded file contents are not inspected. `RequestInput::fromGlobals()` reads PHP globals; pass a
 parsed body when PHP or the framework has not populated `$_POST`. `fromGlobalsWithJsonFallback()` can read and parse a
-bounded JSON body. PSR-7 applications can use `RequestInput::fromPsr7()` after body parsing. If the
+bounded JSON body. Symfony applications can use `RequestInput::fromHttpFoundation()`, which also decodes JSON. PSR-7 applications can use
+`RequestInput::fromPsr7()` after body parsing. If the
 parsed body is `null` or an empty array, it looks at the first bytes of the body to detect one which was not parsed.
+`$input->withoutBody()` leaves out a body which nobody can inspect, such as encrypted bytes, and still inspects the rest.
 
 An unparsed or unsupported body and inspection limits can produce an incomplete result. The policy determines whether to
 report or block it; the default `Policy::enforce()` blocks incomplete inspections, while Basic and Standard profiles do
@@ -36,7 +38,7 @@ this library cannot always determine whether the host has already truncated pars
 ## Frameworks and middleware
 
 For PSR-15, register `SecurityMiddleware` after body parsing and provide a monitor and a response factory or block handler.
-The middleware attaches `SecurityReport` as a request attribute. Other frameworks need an application-specific adapter at
+The middleware attaches `SecurityReport` as a request attribute. For Laravel there is [an adapter](laravel.md). Other frameworks need an application-specific adapter at
 the appropriate point in their lifecycle; ensure the result is acted upon before the application processes a blocked
 request and that the framework's own response and exception handling remain intact.
 

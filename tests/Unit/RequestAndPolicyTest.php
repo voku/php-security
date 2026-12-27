@@ -10,11 +10,13 @@ use Nyholm\Psr7\Stream;
 use Nyholm\Psr7\UploadedFile;
 use PHPUnit\Framework\Attributes\BackupGlobals;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\StreamInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use Symfony\Component\HttpFoundation\Request;
 use voku\PhpSecurity\Detection\Exclusion;
 use voku\PhpSecurity\Detection\IncompleteReason;
 use voku\PhpSecurity\Detection\InputSource;
@@ -295,6 +297,116 @@ final class RequestAndPolicyTest extends TestCase
         self::assertTrue(RequestInput::fromGlobals()->hasUnparsedBody);
         $_POST = ['a' => 'b'];
         self::assertFalse(RequestInput::fromGlobals()->hasUnparsedBody);
+    }
+
+    /**
+     * PHP reads the body as a form with one odd field or with nothing, but an application which decodes "php://input" itself gets all of it.
+     */
+    #[DataProvider('provideJsonWhichSaysItIsAForm')]
+    #[BackupGlobals(true)]
+    public function testJsonWhichSaysItIsAFormIsInspected(string $body): void
+    {
+        \parse_str($body, $form);
+        self::assertStringNotContainsString('1 or 1=1', \serialize($form));
+
+        $_GET = $_COOKIE = $_FILES = [];
+        $_POST = $form;
+        $_SERVER = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/', 'CONTENT_TYPE' => 'application/x-www-form-urlencoded; charset=utf-8'];
+
+        $stream = Stream::create($body);
+        $stream->seek(3);
+        $psr7 = (new ServerRequest('POST', '/', ['Content-Type' => $_SERVER['CONTENT_TYPE']], $stream))->withParsedBody($form);
+
+        $inputs = [RequestInput::fromGlobalsWithJsonFallback($body), RequestInput::fromPsr7($psr7), RequestInput::fromPsr7($psr7->withParsedBody(null))];
+        foreach ($inputs as $input) {
+            self::assertFalse($input->hasUnparsedBody);
+            $result = IntrusionDetector::defaults()->inspectRequest($input);
+            self::assertSame(InputSource::Body, $result->findings[0]->location->source ?? null);
+        }
+        self::assertSame(3, $stream->tell());
+        self::assertTrue(RequestInput::fromGlobalsWithJsonFallback($body, 10)->hasUnparsedBody);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideJsonWhichSaysItIsAForm(): iterable
+    {
+        yield 'object' => ['{"x[y]":1,"q":"1 or 1=1"}'];
+        yield 'list' => [' [{"x[y]":1,"q":"1 or 1=1"}]'];
+    }
+
+    /**
+     * The JSON starts behind the part of the body which is read: with only spaces there, nobody can know what follows.
+     */
+    #[BackupGlobals(true)]
+    public function testSpacesDoNotHideJsonWhichSaysItIsAForm(): void
+    {
+        $_GET = $_COOKIE = $_FILES = [];
+        $_SERVER = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/', 'CONTENT_TYPE' => 'application/x-www-form-urlencoded'];
+
+        foreach ([524_287, 524_288, 524_289, 600_000] as $spaces) {
+            $body = \str_repeat(' ', $spaces) . '{"x[y]":1,"q":"1 or 1=1"}';
+            \parse_str($body, $form);
+            $_POST = $form;
+            self::assertNotSame([], $form);
+
+            $psr7 = (new ServerRequest('POST', '/', ['Content-Type' => $_SERVER['CONTENT_TYPE']], $body))->withParsedBody($form);
+            $symfony = new Request([], $form, [], [], [], $_SERVER, $body);
+            foreach ([RequestInput::fromGlobalsWithJsonFallback($body), RequestInput::fromPsr7($psr7), RequestInput::fromHttpFoundation($symfony)] as $input) {
+                self::assertTrue($input->hasUnparsedBody, $spaces . ' spaces');
+            }
+        }
+
+        // a few spaces are only an empty form
+        $_POST = ['a' => 'b'];
+        self::assertFalse(RequestInput::fromGlobalsWithJsonFallback(' ', 1)->hasUnparsedBody);
+    }
+
+    /**
+     * @param list<mixed> $expected
+     */
+    #[TestWith(['null', []])]
+    #[TestWith(['5', [5]])]
+    #[TestWith(['"1 or 1=1"', ['1 or 1=1']])]
+    #[TestWith([' [] ', []])]
+    #[BackupGlobals(true)]
+    public function testASingleJsonValueIsInspected(string $body, array $expected): void
+    {
+        $_GET = $_POST = $_COOKIE = $_FILES = [];
+        $_SERVER = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/', 'CONTENT_TYPE' => 'application/json', 'CONTENT_LENGTH' => (string) \strlen($body)];
+
+        $input = RequestInput::fromGlobalsWithJsonFallback($body);
+        self::assertFalse($input->hasUnparsedBody);
+        self::assertContains([InputSource::Body, $expected], $input->parts);
+    }
+
+    #[BackupGlobals(true)]
+    public function testUsualFormsAreInspectedOnce(): void
+    {
+        $_GET = $_COOKIE = $_FILES = [];
+        $_POST = ['a' => '{"b":1}'];
+        $_SERVER = ['REQUEST_URI' => '/', 'CONTENT_TYPE' => 'application/x-www-form-urlencoded'];
+        $psr7 = new ServerRequest('POST', '/', ['Content-Type' => 'application/x-www-form-urlencoded'], 'a={"b":1}');
+
+        foreach ([RequestInput::fromGlobalsWithJsonFallback('a={"b":1}', 3), RequestInput::fromPsr7($psr7->withParsedBody($_POST))] as $input) {
+            self::assertFalse($input->hasUnparsedBody);
+            self::assertCount(1, \array_filter($input->parts, static fn (array $part): bool => $part[0] === InputSource::Body));
+        }
+    }
+
+    public function testJsonWhichTheApplicationHasDecodedItselfIsInspectedOnce(): void
+    {
+        $json = '{"x[y]":1,"q":"1 or 1=1"}';
+        $form = ['Content-Type' => 'application/x-www-form-urlencoded'];
+        $body = ['x[y]' => 1, 'q' => '1 or 1=1'];
+        $symfony = Request::create('/', 'POST', server: ['CONTENT_TYPE' => $form['Content-Type']], content: $json);
+        $symfony->request->replace($body);
+
+        foreach ([RequestInput::fromPsr7((new ServerRequest('POST', '/', $form, $json))->withParsedBody($body)), RequestInput::fromHttpFoundation($symfony)] as $input) {
+            self::assertFalse($input->hasUnparsedBody);
+            self::assertSame([[InputSource::Body, $body]], \array_values(\array_filter($input->parts, static fn (array $part): bool => $part[0] === InputSource::Body)));
+        }
     }
 
     public function testPolicyDetectOnlyNeverBlocks(): void
