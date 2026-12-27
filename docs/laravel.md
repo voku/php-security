@@ -132,7 +132,8 @@ This package needs `voku/anti-xss` 4.2 and that needs `voku/portable-ascii` ^3, 
 version 3 may take its place. Laravel only uses it for `Str::ascii()`, `Str::slug()`, `Str::isAscii()` and `Str::transliterate()`. They work
 the same, besides better results for a few signs such as "½". An alias is only for one exact version, so update it by hand.
 
-Do not get around this with `voku/anti-xss` 4.1: a crafted text of 4 KB keeps it busy for seconds, and the inspection reads what anybody sends.
+Do not get around this with `voku/anti-xss` 4.1: it does not have all fixes of 4.2, and up to 4.1.52 a crafted text of 4 KB keeps it busy
+for seconds. The inspection reads what anybody sends.
 
 ## Not part of this adapter
 

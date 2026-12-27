@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace voku\PhpSecurity\Request;
 
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UploadedFileInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
@@ -30,6 +31,8 @@ final readonly class RequestInput
         'Php-Auth-Digest' => 'HTTP_PHP_AUTH_DIGEST',
     ];
 
+    private const int MAX_JSON_BYTES = 524_288;
+
     /**
      * @param list<array{InputSource, array<array-key, mixed>}> $parts
      * @param bool                                              $hasUnparsedBody there is a body, but it is not part of $parts
@@ -44,6 +47,15 @@ final readonly class RequestInput
      * @param array<array-key, mixed>|null $parsedBody pass decoded JSON etc., null = use $_POST
      */
     public static function fromGlobals(?array $parsedBody = null): self
+    {
+        return self::readGlobals($parsedBody, null, self::MAX_JSON_BYTES);
+    }
+
+    /**
+     * @param array<array-key, mixed>|null $parsedBody
+     * @param int<1, max>                  $maxJsonBytes
+     */
+    private static function readGlobals(?array $parsedBody, ?string $rawBody, int $maxJsonBytes): self
     {
         $headers = [];
         foreach ($_SERVER as $key => $value) {
@@ -67,6 +79,11 @@ final readonly class RequestInput
             }
         }
 
+        $isForm = self::isFormContentType(\is_string($contentType) ? $contentType : '');
+        [$jsonInForm, $isTooLong] = $parsedBody === null && $isForm
+            ? self::jsonInForm($rawBody ?? self::readInput($maxJsonBytes), $maxJsonBytes)
+            : [[], false];
+
         return new self(
             [
                 [InputSource::Path, [self::decodePath(\is_string($uri) ? $uri : '')]],
@@ -75,11 +92,9 @@ final readonly class RequestInput
                 [InputSource::Cookie, $_COOKIE],
                 [InputSource::Header, \array_diff_key($headers, \array_flip(self::SKIPPED_HEADERS))],
                 [InputSource::FileName, $fileNames],
+                ...($jsonInForm === [] ? [] : [[InputSource::Body, $jsonInForm]]),
             ],
-            $parsedBody === null
-                && $_POST === []
-                && $hasBody
-                && (!self::isFormContentType(\is_string($contentType) ? $contentType : '') || $_FILES === []),
+            $isTooLong || ($parsedBody === null && $_POST === [] && $jsonInForm === [] && $hasBody && (!$isForm || $_FILES === [])),
         );
     }
 
@@ -87,7 +102,7 @@ final readonly class RequestInput
      * Convenience wrapper for global requests that also inspects JSON request bodies (e.g. REST APIs / webhooks)
      * without flagging valid JSON payloads as unparsed bodies.
      */
-    public static function fromGlobalsWithJsonFallback(?string $rawBody = null, int $maxJsonBytes = 524_288): self
+    public static function fromGlobalsWithJsonFallback(?string $rawBody = null, int $maxJsonBytes = self::MAX_JSON_BYTES): self
     {
         if ($maxJsonBytes < 1 || $maxJsonBytes === \PHP_INT_MAX) {
             throw new \InvalidArgumentException('The JSON body limit must be positive and below PHP_INT_MAX.');
@@ -95,7 +110,7 @@ final readonly class RequestInput
 
         $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
         if ($_POST !== [] || !\is_string($contentType) || !self::isJsonContentType($contentType)) {
-            return self::fromGlobals();
+            return self::readGlobals(null, $rawBody, $maxJsonBytes);
         }
 
         $contentLength = $_SERVER['CONTENT_LENGTH'] ?? null;
@@ -105,10 +120,7 @@ final readonly class RequestInput
             return new self($input->parts, true);
         }
 
-        if ($rawBody === null) {
-            $raw = \file_get_contents('php://input', false, null, 0, $maxJsonBytes + 1);
-            $rawBody = \is_string($raw) ? $raw : null;
-        }
+        $rawBody ??= self::readInput($maxJsonBytes);
         if ($rawBody !== null && $rawBody !== '' && \strlen($rawBody) <= $maxJsonBytes && \json_validate($rawBody)) {
             $decoded = \json_decode($rawBody, true);
             if (\is_array($decoded)) {
@@ -129,32 +141,24 @@ final readonly class RequestInput
         }
 
         $parsedBody = $request->getParsedBody();
+        [$jsonInForm, $isTooLong] = !\is_object($parsedBody) && self::isFormContentType($request->getHeaderLine('Content-Type'))
+            ? self::jsonInForm(self::readStart($request->getBody(), self::MAX_JSON_BYTES + 1), self::MAX_JSON_BYTES)
+            : [[], false];
+
         // Without a parser for the content type, it depends on the PSR-7 library if this is null or an empty array.
         // (but a form which only has files is parsed)
-        $hasUnparsedBody = $parsedBody === null
-            || ($parsedBody === [] && ($request->getUploadedFiles() === [] || !self::isFormContentType($request->getHeaderLine('Content-Type'))));
+        $hasUnparsedBody = $jsonInForm === [] && ($parsedBody === null
+            || ($parsedBody === [] && ($request->getUploadedFiles() === [] || !self::isFormContentType($request->getHeaderLine('Content-Type')))));
         if ($hasUnparsedBody) {
             $body = $request->getBody();
             $hasUnparsedBody = $body->getSize() !== 0;
-            if ($hasUnparsedBody && $body->isSeekable()) {
+            if ($hasUnparsedBody) {
                 // Many libraries do not know the size of "php://input", also if a GET request has no body, and a header
                 // cannot establish that it is empty: look at the start of the body, and leave it as it was.
-                try {
-                    $position = $body->tell();
-                    try {
-                        $body->rewind();
-                        $start = '';
-                        while (\strlen($start) < 64 && ($chunk = $body->read(64 - \strlen($start))) !== '') {
-                            $start .= $chunk;
-                        }
-                    } finally {
-                        $body->seek($position);
-                    }
-
+                $start = self::readStart($body, 64);
+                if ($start !== null) {
                     $isEmptyJson = $parsedBody === [] && \strlen($start) < 64 && \json_decode($start, true) === [];
                     $hasUnparsedBody = $start !== '' && !$isEmptyJson;
-                } catch (\RuntimeException) {
-                    // A body which cannot be read is not inspected.
                 }
             }
         }
@@ -168,8 +172,9 @@ final readonly class RequestInput
                 [InputSource::Cookie, $request->getCookieParams()],
                 [InputSource::Header, \array_diff_key($headers, \array_flip(self::SKIPPED_HEADERS))],
                 [InputSource::FileName, self::psr7FileNames($request->getUploadedFiles())],
+                ...($jsonInForm === [] ? [] : [[InputSource::Body, $jsonInForm]]),
             ],
-            $hasUnparsedBody,
+            $isTooLong || $hasUnparsedBody,
         );
     }
 
@@ -178,7 +183,7 @@ final readonly class RequestInput
      *
      * @param int $maxJsonBytes a longer JSON body counts as unparsed, unless the framework has already decoded it (as Laravel does)
      */
-    public static function fromHttpFoundation(Request $request, int $maxJsonBytes = 524_288): self
+    public static function fromHttpFoundation(Request $request, int $maxJsonBytes = self::MAX_JSON_BYTES): self
     {
         if ($maxJsonBytes < 1 || $maxJsonBytes === \PHP_INT_MAX) {
             throw new \InvalidArgumentException('The JSON body limit must be positive and below PHP_INT_MAX.');
@@ -198,17 +203,10 @@ final readonly class RequestInput
 
         $body = $request->request->all();
         $contentType = $request->headers->get('Content-Type') ?? '';
-        $hasUnparsedBody = false;
-        $jsonInForm = [];
-        if ($body !== [] && self::isFormContentType($contentType)) {
-            // PHP reads {"a[b]":1,"c":2} as a form with one odd field and drops the rest, but $request->json() still returns it
-            $raw = \stream_get_contents($request->getContent(true), $maxJsonBytes + 1);
-            if ($raw !== false && \preg_match('/^\s*+[{\[]/', $raw) === 1) {
-                $decoded = \strlen($raw) <= $maxJsonBytes ? \json_decode($raw, true) : null;
-                $jsonInForm = \is_array($decoded) ? $decoded : [];
-                $hasUnparsedBody = \strlen($raw) > $maxJsonBytes;
-            }
-        } elseif ($body === []) {
+        [$jsonInForm, $hasUnparsedBody] = self::isFormContentType($contentType)
+            ? self::jsonInForm((string) \stream_get_contents($request->getContent(true), $maxJsonBytes + 1), $maxJsonBytes)
+            : [[], false];
+        if ($body === [] && $jsonInForm === [] && !$hasUnparsedBody) {
             $isJson = self::isJsonContentType($contentType);
             $raw = \stream_get_contents($request->getContent(true), $isJson ? $maxJsonBytes + 1 : 1);
             $decoded = $isJson && $raw !== false && \strlen($raw) <= $maxJsonBytes ? \json_decode($raw, true) : null;
@@ -250,6 +248,63 @@ final readonly class RequestInput
             $this->parts,
             static fn (array $part): bool => $part[0] !== InputSource::Body,
         )));
+    }
+
+    /**
+     * PHP reads {"a[b]":1,"c":2} as a form with one odd field, drops the rest, and makes nothing of a list such as [{"c":2}]. But an
+     * application which decodes the body itself (or with $request->json() of Laravel) still gets all of it.
+     *
+     * @return array{array<array-key, mixed>, bool} the JSON, and whether there is too much of it
+     */
+    private static function jsonInForm(?string $raw, int $maxJsonBytes): array
+    {
+        if ($raw === null || \preg_match('/^\s*+[{\[]/', $raw) !== 1) {
+            return [[], false];
+        }
+        if (\strlen($raw) > $maxJsonBytes) {
+            return [[], true];
+        }
+        $decoded = \json_decode($raw, true);
+
+        return [\is_array($decoded) ? $decoded : [], false];
+    }
+
+    /**
+     * At most one byte more than allowed, so that a longer body can be recognized.
+     *
+     * @param int<1, max> $maxJsonBytes
+     */
+    private static function readInput(int $maxJsonBytes): ?string
+    {
+        $raw = \file_get_contents('php://input', length: $maxJsonBytes + 1);
+
+        return \is_string($raw) ? $raw : null;
+    }
+
+    /**
+     * The start of a body, which is left as it was. null = it cannot be read (again).
+     */
+    private static function readStart(StreamInterface $body, int $bytes): ?string
+    {
+        if (!$body->isSeekable()) {
+            return null;
+        }
+        try {
+            $position = $body->tell();
+            try {
+                $body->rewind();
+                $start = '';
+                while (\strlen($start) < $bytes && ($chunk = $body->read($bytes - \strlen($start))) !== '') {
+                    $start .= $chunk;
+                }
+            } finally {
+                $body->seek($position);
+            }
+
+            return $start;
+        } catch (\RuntimeException) {
+            return null;
+        }
     }
 
     /**

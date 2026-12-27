@@ -297,6 +297,57 @@ final class RequestAndPolicyTest extends TestCase
         self::assertFalse(RequestInput::fromGlobals()->hasUnparsedBody);
     }
 
+    /**
+     * PHP reads the body as a form with one odd field or with nothing, but an application which decodes "php://input" itself gets all of it.
+     */
+    #[DataProvider('provideJsonWhichSaysItIsAForm')]
+    #[BackupGlobals(true)]
+    public function testJsonWhichSaysItIsAFormIsInspected(string $body): void
+    {
+        \parse_str($body, $form);
+        self::assertStringNotContainsString('1 or 1=1', \serialize($form));
+
+        $_GET = $_COOKIE = $_FILES = [];
+        $_POST = $form;
+        $_SERVER = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/', 'CONTENT_TYPE' => 'application/x-www-form-urlencoded; charset=utf-8'];
+
+        $stream = Stream::create($body);
+        $stream->seek(3);
+        $psr7 = (new ServerRequest('POST', '/', ['Content-Type' => $_SERVER['CONTENT_TYPE']], $stream))->withParsedBody($form);
+
+        $inputs = [RequestInput::fromGlobalsWithJsonFallback($body), RequestInput::fromPsr7($psr7), RequestInput::fromPsr7($psr7->withParsedBody(null))];
+        foreach ($inputs as $input) {
+            self::assertFalse($input->hasUnparsedBody);
+            $result = IntrusionDetector::defaults()->inspectRequest($input);
+            self::assertSame(InputSource::Body, $result->findings[0]->location->source ?? null);
+        }
+        self::assertSame(3, $stream->tell());
+        self::assertTrue(RequestInput::fromGlobalsWithJsonFallback($body, 10)->hasUnparsedBody);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideJsonWhichSaysItIsAForm(): iterable
+    {
+        yield 'object' => ['{"x[y]":1,"q":"1 or 1=1"}'];
+        yield 'list' => [' [{"x[y]":1,"q":"1 or 1=1"}]'];
+    }
+
+    #[BackupGlobals(true)]
+    public function testUsualFormsAreInspectedOnce(): void
+    {
+        $_GET = $_COOKIE = $_FILES = [];
+        $_POST = ['a' => '{"b":1}'];
+        $_SERVER = ['REQUEST_URI' => '/', 'CONTENT_TYPE' => 'application/x-www-form-urlencoded'];
+        $psr7 = new ServerRequest('POST', '/', ['Content-Type' => 'application/x-www-form-urlencoded'], 'a={"b":1}');
+
+        foreach ([RequestInput::fromGlobalsWithJsonFallback('a={"b":1}', 3), RequestInput::fromPsr7($psr7->withParsedBody($_POST))] as $input) {
+            self::assertFalse($input->hasUnparsedBody);
+            self::assertCount(1, \array_filter($input->parts, static fn (array $part): bool => $part[0] === InputSource::Body));
+        }
+    }
+
     public function testPolicyDetectOnlyNeverBlocks(): void
     {
         $detector = IntrusionDetector::defaults();

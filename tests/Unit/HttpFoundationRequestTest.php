@@ -188,7 +188,10 @@ final class HttpFoundationRequestTest extends TestCase
     private static function jsonAsForm(string $body): Request
     {
         $request = self::json($body, 'application/x-www-form-urlencoded');
-        $request->request->set('{"x', ['y' => '']);
+        \parse_str($body, $form); // as PHP does it
+        foreach ($form as $name => $value) {
+            $request->request->set((string) $name, $value);
+        }
 
         return $request;
     }
