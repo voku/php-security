@@ -129,8 +129,20 @@ For HTML from users, clean it with a list of allowed tags before you print it wi
 ## Why the alias for portable-ascii?
 
 This package needs `voku/anti-xss` 4.2 and that needs `voku/portable-ascii` ^3, but Laravel still asks for ^2. The alias tells Composer that
-version 3 may take its place. Laravel only uses it for `Str::ascii()`, `Str::slug()`, `Str::isAscii()` and `Str::transliterate()`. They work
-the same, besides better results for a few signs such as "½". An alias is only for one exact version, so update it by hand.
+version 3 may take its place. An alias is only for one exact version, so update it by hand.
+
+**This can change your URLs.** Laravel uses the package for `Str::slug()`, `Str::ascii()`, `Str::transliterate()` and `Str::isAscii()`, and
+version 3 writes some letters differently, above all Greek, Hindi, Burmese and some Cyrillic and Arabic ones:
+
+| | version 2 | version 3 |
+|---|---|---|
+| `Str::slug('Χανιά')` | `xania` | `chania` |
+| `Str::slug('Юлия')` | `iuliia` | `yuliia` |
+| `Str::slug('हिन्दी')` | `hanatha` | `hindi` |
+| `Str::slug('1 ¼ Tassen')` | `1-tassen` | `1-14-tassen` |
+
+Slugs which you have saved stay as they are. If your application creates them again for each request, or looks something up with them, check
+this before you update. The letters of German, French, Spanish, Polish, Turkish or Vietnamese give the same slugs as before.
 
 Do not get around this with `voku/anti-xss` 4.1: it does not have all fixes of 4.2, and up to 4.1.52 a crafted text of 4 KB keeps it busy
 for seconds. The inspection reads what anybody sends.
