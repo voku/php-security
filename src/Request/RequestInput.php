@@ -6,6 +6,8 @@ namespace voku\PhpSecurity\Request;
 
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UploadedFileInterface;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\Request;
 use voku\PhpSecurity\Detection\InputSource;
 
 /**
@@ -18,6 +20,11 @@ final readonly class RequestInput
      * Cookies are a part of their own, and credentials may look like anything (like the password fields of a body).
      */
     private const array SKIPPED_HEADERS = ['Cookie', 'Authorization', 'Proxy-Authorization'];
+
+    /**
+     * Symfony adds the credentials of "Authorization" to the headers a second time, in clear.
+     */
+    private const array SYMFONY_CREDENTIALS = ['Php-Auth-User', 'Php-Auth-Pw', 'Php-Auth-Digest'];
 
     /**
      * @param list<array{InputSource, array<array-key, mixed>}> $parts
@@ -163,11 +170,73 @@ final readonly class RequestInput
     }
 
     /**
-     * One spelling for the reports and the exclusions: "User-Agent" for "HTTP_USER_AGENT" and "user-agent".
+     * For Symfony and Laravel. The request is not changed, and of a body which is not parsed, only the first byte is read.
+     *
+     * @param int $maxJsonBytes a longer JSON body counts as unparsed, unless the framework has already decoded it (as Laravel does)
      */
-    private static function headerName(string $name): string
+    public static function fromHttpFoundation(Request $request, int $maxJsonBytes = 524_288): self
     {
-        return \ucwords(\strtolower($name), '-');
+        if ($maxJsonBytes < 1 || $maxJsonBytes === \PHP_INT_MAX) {
+            throw new \InvalidArgumentException('The JSON body limit must be positive and below PHP_INT_MAX.');
+        }
+
+        $headers = [];
+        foreach ($request->headers->all() as $name => $values) {
+            $headers[self::headerName($name)] = \implode(', ', $values);
+        }
+
+        $body = $request->request->all();
+        $hasUnparsedBody = false;
+        if ($body === []) {
+            $contentType = $request->headers->get('Content-Type') ?? '';
+            $isJson = self::isJsonContentType($contentType);
+            $raw = \stream_get_contents($request->getContent(true), $isJson ? $maxJsonBytes + 1 : 1);
+            $decoded = $isJson && $raw !== false && \strlen($raw) <= $maxJsonBytes ? \json_decode($raw, true) : null;
+            if ($decoded !== null) {
+                // also a single value like "text", which is valid JSON
+                $body = (array) $decoded;
+            } else {
+                $contentLength = $request->headers->get('Content-Length');
+                $hasBody = $raw !== '' // also if it could not be read
+                    || (\is_numeric($contentLength) && (int) $contentLength > 0)
+                    || \str_contains(\strtolower($request->headers->get('Transfer-Encoding') ?? ''), 'chunked');
+                $hasUnparsedBody = $hasBody && (!self::isFormContentType($contentType) || $request->files->count() === 0);
+            }
+        }
+
+        return new self(
+            [
+                [InputSource::Path, [self::decodePath($request->getRequestUri())]],
+                [InputSource::Query, $request->query->all()],
+                [InputSource::Body, $body],
+                [InputSource::Cookie, $request->cookies->all()],
+                [InputSource::Header, \array_diff_key($headers, \array_flip([...self::SKIPPED_HEADERS, ...self::SYMFONY_CREDENTIALS]))],
+                [InputSource::FileName, self::symfonyFileNames($request->files->all())],
+            ],
+            $hasUnparsedBody,
+        );
+    }
+
+    /**
+     * For a route with a body which nobody can inspect, e.g. an upload of raw or encrypted bytes: without this, every such request would
+     * be reported as "incomplete". The rest of the request is still inspected.
+     */
+    public function withoutBody(): self
+    {
+        return new self(\array_values(\array_filter(
+            $this->parts,
+            static fn (array $part): bool => $part[0] !== InputSource::Body,
+        )));
+    }
+
+    /**
+     * One spelling for the reports and the exclusions: "User-Agent" for "HTTP_USER_AGENT" and "user-agent".
+     *
+     * @param int|string $name a header may be called "123", and PHP makes an integer of such an array key
+     */
+    private static function headerName(int|string $name): string
+    {
+        return \ucwords(\strtolower((string) $name), '-');
     }
 
     private static function decodePath(string $uri): string
@@ -210,6 +279,26 @@ final readonly class RequestInput
                 $names[$field] = ['name' => $file->getClientFilename(), 'type' => $file->getClientMediaType()];
             } elseif (\is_array($file)) {
                 $names[$field] = self::psr7FileNames($file);
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * @param array<array-key, mixed> $files
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function symfonyFileNames(array $files): array
+    {
+        $names = [];
+        foreach ($files as $field => $file) {
+            if ($file instanceof UploadedFile) {
+                // the path is the name as it was sent, getClientOriginalName() is only the part behind the last slash
+                $names[$field] = ['name' => $file->getClientOriginalPath(), 'type' => $file->getClientMimeType()];
+            } elseif (\is_array($file)) {
+                $names[$field] = self::symfonyFileNames($file);
             }
         }
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- New: works with Laravel 12 and 13. `voku/anti-xss` 4.1.52 is allowed besides 4.2, because Laravel requires `voku/portable-ascii` ^2.
+  Projects without Laravel still get 4.2. Compared with 4.2, 4.1 has the important security fixes, but not all of them, see
+  [which version](docs/laravel.md#which-version-of-anti-xss)
+- New: [adapter for Laravel](docs/laravel.md) with the middleware `InspectRequest`, `config/php-security.php`, the validation rules `SafeUpload`
+  (type, size and virus scan) and `PlainText`, and `php artisan php-security:check`. Nothing is inspected until you add the middleware
+- New: `RequestInput::fromHttpFoundation()` for Symfony and Laravel, and `withoutBody()` for bodies which nobody can inspect
+
 ## 0.4.0
 
 - New: `RepairingXssSanitizer` removes known attacks with `voku/anti-xss` and then repairs the HTML with `voku/simple_html_dom`. It returns the

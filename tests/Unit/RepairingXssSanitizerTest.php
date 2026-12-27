@@ -50,7 +50,19 @@ final class RepairingXssSanitizerTest extends TestCase
         yield 'open quote' => ['<p>x</p><a title="y', '<p>x</p>&lt;a '];
         yield 'script' => ['<p>one<script>alert(1)</script>', '<p>one</p>'];
         yield 'event handler' => ['<p onclick="alert(1)">one', '<p>one</p>'];
-        yield 'javascript link' => ['<a href="javascript:alert(1)">one', '<a href="">one</a>'];
+    }
+
+    /**
+     * INFO: anti-xss 4.2 empties the address, 4.1 keeps the harmless rest "(1)".
+     */
+    public function testRemovesAJavascriptLink(): void
+    {
+        $sanitizer = new RepairingXssSanitizer();
+        $result = $sanitizer->sanitize('<a href="javascript:alert(1)">one');
+
+        self::assertTrue($result->wasModified);
+        self::assertContains($result->value, ['<a href="">one</a>', '<a href="(1)">one</a>']);
+        self::assertSame($result->value, $sanitizer->sanitize($result->value)->value, 'The second result is the same.');
     }
 
     /**

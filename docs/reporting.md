@@ -7,7 +7,7 @@ or `block`, or if a [preview](detection.md#try-the-next-level-first) would not a
 |-----------------------------------------------------|---------------------------------------------------------|
 | Monolog or another PSR-3 logger                     | `PsrLogReporter`                                        |
 | Symfony or other PSR-14 events                      | `EventDispatcherReporter`, your listener gets the report |
-| Laravel events                                      | `new CallbackReporter(fn ($report) => event($report))`  |
+| Laravel events                                      | nothing, [the adapter](laravel.md#reports) dispatches them |
 | Filebeat, Fluent Bit, Vector, Promtail, ...         | `JsonLinesReporter`                                     |
 | something else (queue, database, metrics)           | `CallbackReporter`, or implement `Reporter`             |
 | different targets for different reports             | `FilteredReporter` around one of them                   |

@@ -17,7 +17,7 @@ The components can be used independently or together. They do not automatically 
 - **Response headers:** `SecurityHeaders` provides configurable header sets. Evaluate CSP, HSTS, framing and cross-origin
   settings against your deployment before enabling restrictive settings.
 - **Uploads:** `UploadValidator` checks size, media type, extension and name of one `$_FILES` entry and can use a
-  `VirusScanner`. See [Uploads and downloads](#uploads-and-downloads).
+  `VirusScanner`. See [Uploads and downloads](#uploads-and-downloads). In Laravel, use the rule [`SafeUpload`](laravel.md#uploads-with-a-virus-scan).
 - **Downloads:** `FileResponseHeaders` builds the headers for untrusted files, as attachment or as sandboxed document.
   They replace headers which are already set.
 - **Session:** `SessionLifecycle::regenerate()` after a login or role change, `SessionLifecycle::destroy()` for the logout
