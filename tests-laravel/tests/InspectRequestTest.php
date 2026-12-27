@@ -127,7 +127,7 @@ final class InspectRequestTest extends LaravelTestCase
     }
 
     /**
-     * INFO: with anti-xss 4.1, which Composer installs in Laravel without the alias, each of these takes seconds.
+     * INFO: with anti-xss 4.1.52, each of these takes seconds.
      */
     public function testCraftedInputDoesNotKeepTheInspectionBusy(): void
     {

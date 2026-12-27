@@ -20,8 +20,7 @@ Fail2ban installation and do not require root:
 composer test:fail2ban
 ```
 
-The adapter in `src/Laravel` has tests of its own in `tests-laravel`, because Laravel needs an alias for `voku/portable-ascii`,
-and Composer only accepts one from the application itself:
+The adapter in `src/Laravel` has tests of its own in `tests-laravel`, so that the library itself does not need Laravel:
 
 ```sh
 composer ci:laravel

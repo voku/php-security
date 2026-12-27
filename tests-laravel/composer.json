@@ -1,14 +1,13 @@
 {
     "name": "voku/php-security-laravel-tests",
-    "description": "A Laravel application of its own: only the application can say that voku/portable-ascii 3 may replace the 2 which Laravel asks for.",
+    "description": "A Laravel application of its own, so that the library itself does not need Laravel.",
     "license": "MIT",
     "type": "project",
     "repositories": [
         {"type": "path", "url": ".."}
     ],
     "require": {
-        "voku/php-security": "@dev",
-        "voku/portable-ascii": "3.1.5 as 2.1.1"
+        "voku/php-security": "@dev"
     },
     "require-dev": {
         "orchestra/testbench": "^10.0 || ^11.0",

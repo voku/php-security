@@ -4,7 +4,7 @@ For Laravel 12 and 13. Laravel finds the service provider itself, but **installi
 middleware.
 
 ```sh
-composer require voku/php-security "voku/portable-ascii:3.1.5 as 2.1.1"
+composer require voku/php-security -W
 php artisan vendor:publish --tag=php-security-config
 ```
 
@@ -127,25 +127,21 @@ instructions for an LLM. What protects a page against XSS is still the escaping:
 
 For HTML from users, clean it with a list of allowed tags before you print it with `{!! !!}`, see [safe output](output.md).
 
-## Why the alias for portable-ascii?
+## Composer and portable-ascii
 
-This package needs `voku/anti-xss` 4.2 and that needs `voku/portable-ascii` ^3, but Laravel still asks for ^2. The alias tells Composer that
-version 3 may take its place. An alias is only for one exact version, so update it by hand.
+Laravel needs `voku/portable-ascii` 2, and `voku/anti-xss` 4.2 works with it since 4.2.5. With `-W`, Composer may also update
+`voku/portable-ascii` to 2.1.2, which is necessary for this. Your slugs stay the same.
 
-**This can change your URLs.** Laravel uses the package for `Str::slug()`, `Str::ascii()`, `Str::transliterate()` and `Str::isAscii()`, and
-version 3 writes some letters differently, above all Greek, Hindi, Burmese and some Cyrillic and Arabic ones:
+If your `composer.json` still has an alias such as `"voku/portable-ascii": "3.1.5 as 2.1.1"`, you can remove it:
 
-| | version 2 | version 3 |
-|---|---|---|
-| `Str::slug('Χανιά')` | `xania` | `chania` |
-| `Str::slug('Юлия')` | `iuliia` | `yuliia` |
-| `Str::slug('हिन्दी')` | `hanatha` | `hindi` |
-| `Str::slug('1 ¼ Tassen')` | `1-tassen` | `1-14-tassen` |
+```sh
+composer remove voku/portable-ascii --no-update
+composer update voku/anti-xss -W
+```
 
-Slugs which you have saved stay as they are. If your application creates them again for each request, or looks something up with them, check
-this before you update. The letters of German, French, Spanish, Polish, Turkish or Vietnamese give the same slugs as before.
+Then `Str::slug()` and `Str::ascii()` write a few letters as Laravel does without the alias again, e.g. `xania` and not `chania` for `Χανιά`.
 
-Do not get around this with `voku/anti-xss` 4.1: it does not have all fixes of 4.2, and up to 4.1.52 a crafted text of 4 KB keeps it busy
+Do not use `voku/anti-xss` 4.1 for the inspection: it does not have all fixes of 4.2, and up to 4.1.52 a crafted text of 4 KB keeps it busy
 for seconds. The inspection reads what anybody sends.
 
 ## Not part of this adapter

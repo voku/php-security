@@ -4,8 +4,7 @@
 
 - New: [adapter for Laravel](docs/laravel.md) with the middleware `InspectRequest`, `config/php-security.php`, the validation rules `SafeUpload`
   (type, size and virus scan) and `PlainText`, and `php artisan php-security:check`. Nothing is inspected until you add the middleware.
-  Laravel 12 and 13 need [one more line](docs/laravel.md) in your `composer.json`, which [can change the slugs](docs/laravel.md#why-the-alias-for-portable-ascii)
-  of e.g. Greek or Russian texts
+  For Laravel 12 and 13. Composer needs `-W` to install it, and slugs stay the same
 - New: `RequestInput::fromHttpFoundation()` for Symfony and Laravel, and `withoutBody()` for bodies which nobody can inspect
 - Security: JSON whose content type says that it is a form is inspected completely. PHP reads only a part of such a body as a form, so
   `fromGlobals()`, `fromGlobalsWithJsonFallback()` and `fromPsr7()` missed the rest, but an application which decodes the body itself gets all of it.

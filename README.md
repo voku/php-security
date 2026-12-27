@@ -12,7 +12,7 @@ It works with custom PHP applications and provides building blocks for ecosystem
 composer require voku/php-security
 ```
 
-For Laravel it takes [one more line](docs/laravel.md).
+For Laravel, add `-W` to this command.
 
 Needs PHP 8.3 or newer. For Laravel 12 and 13 there is a service provider with middleware, validation rules and a virus scan, see
 [Laravel](docs/laravel.md).
