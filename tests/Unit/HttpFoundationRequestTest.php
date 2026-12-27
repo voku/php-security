@@ -37,6 +37,8 @@ final class HttpFoundationRequestTest extends TestCase
         yield 'query' => [Request::create('/', 'GET', ['q' => $attack]), InputSource::Query];
         yield 'form' => [Request::create('/', 'POST', ['q' => $attack]), InputSource::Body];
         yield 'json' => [self::json('{"a":{"q":"1 or 1=1"}}'), InputSource::Body];
+        yield 'json which says it is a form' => [self::jsonAsForm('{"x[y]":1,"q":"1 or 1=1"}'), InputSource::Body];
+        yield 'list which says it is a form' => [self::jsonAsForm(' [{"x[y]":1,"q":"1 or 1=1"}]'), InputSource::Body];
         yield 'json which is only a text' => [self::json('"1 or 1=1"'), InputSource::Body];
         yield 'cookie' => [Request::create('/', 'GET', [], ['q' => $attack]), InputSource::Cookie];
         yield 'header' => [Request::create('/', server: ['HTTP_USER_AGENT' => $attack]), InputSource::Header];
@@ -65,7 +67,10 @@ final class HttpFoundationRequestTest extends TestCase
         yield 'empty form' => [Request::create('/', 'POST'), false];
         yield 'form' => [Request::create('/', 'POST', ['a' => 'b'], server: $form), false];
         yield 'form with only a file' => [Request::create('/', 'POST', files: ['f' => $file], server: $form), false];
-        yield 'form which PHP did not parse' => [Request::create('/', 'POST', server: $form), true];
+        yield 'form whose file field is empty' => [Request::create('/', 'POST', server: $form), false];
+        yield 'form which is larger than PHP accepts' => [Request::create('/', 'POST', server: ['CONTENT_LENGTH' => (string) \PHP_INT_MAX] + $form), true];
+        yield 'multipart body which PHP did not read' => [self::json("--x\r\n", 'multipart/form-data; boundary=x'), true];
+        yield 'long json which says it is a form' => [self::jsonAsForm('{"x[y]":1,"a":"' . \str_repeat('x', 20) . '"}'), true];
         yield 'empty json object' => [self::json('{}'), false];
         yield 'empty json list' => [self::json('[]'), false];
         yield 'json type without a body' => [self::json(''), false];
@@ -135,6 +140,25 @@ final class HttpFoundationRequestTest extends TestCase
         self::assertSame(['XSS-001'], $result->ruleIds());
     }
 
+    /**
+     * Credentials may look like anything and are not inspected, but a client can also send headers with the names which Symfony uses for them.
+     */
+    public function testCredentialsAreNotInspectedButHeadersWithTheirNamesAre(): void
+    {
+        $attack = '<script>alert(1)</script>';
+        $basic = ['HTTP_AUTHORIZATION' => 'Basic ' . \base64_encode('user:' . $attack)];
+        $names = static fn (array $server): array => \array_map(
+            static fn ($finding): string => $finding->location->toLogString(),
+            IntrusionDetector::forLevel(SecurityLevel::Strict)->inspectRequest(RequestInput::fromHttpFoundation(Request::create('/', server: $server)))->findings,
+        );
+
+        self::assertSame([], $names($basic));
+        self::assertSame([], $names(['PHP_AUTH_USER' => 'user', 'PHP_AUTH_PW' => $attack]));
+        self::assertSame(['header.Php-Auth-User'], $names(['HTTP_PHP_AUTH_USER' => $attack]));
+        self::assertSame(['header.Php-Auth-User'], $names(['HTTP_PHP_AUTH_USER' => $attack, 'HTTP_AUTHORIZATION' => 'Bearer x']));
+        self::assertSame(['header.Php-Auth-Digest'], $names(['HTTP_PHP_AUTH_DIGEST' => $attack] + $basic));
+    }
+
     public function testWithoutBody(): void
     {
         $request = self::json("\x00", 'application/octet-stream');
@@ -156,6 +180,17 @@ final class HttpFoundationRequestTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
         RequestInput::fromHttpFoundation(Request::create('/'), 0);
+    }
+
+    /**
+     * As PHP reads it: one odd field, and the rest is lost.
+     */
+    private static function jsonAsForm(string $body): Request
+    {
+        $request = self::json($body, 'application/x-www-form-urlencoded');
+        $request->request->set('{"x', ['y' => '']);
+
+        return $request;
     }
 
     private static function json(string $body, string $type = 'application/json'): Request

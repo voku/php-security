@@ -8,7 +8,6 @@ use Illuminate\Container\Container;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Number;
 use Illuminate\Translation\PotentiallyTranslatedString;
 use voku\PhpSecurity\Upload\ScanFailed;
 use voku\PhpSecurity\Upload\UploadRejection;
@@ -61,10 +60,21 @@ final readonly class SafeUpload implements ValidationRule
         $problem = $value instanceof UploadedFile ? $this->check($value) : UploadRejection::Malformed->value;
         if ($problem !== null) {
             $fail('php-security::validation.' . $problem)->translate([
-                'max' => Number::fileSize($this->maxBytes, maxPrecision: 1),
+                'max' => self::size($this->maxBytes),
                 'types' => \implode(', ', \array_unique(\array_merge(...\array_values($this->allowedTypes)))),
             ]);
         }
+    }
+
+    /**
+     * Not Number::fileSize(): it needs ext-intl.
+     */
+    private static function size(int $bytes): string
+    {
+        $units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        $power = \min((int) \log(\max($bytes, 1), 1024), \count($units) - 1);
+
+        return \round($bytes / 1024 ** $power, 1) . ' ' . $units[$power];
     }
 
     private function check(UploadedFile $file): ?string

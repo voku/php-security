@@ -14,6 +14,7 @@ use voku\PhpSecurity\Upload\ClamAvScanner;
 
 /**
  * Reads config/php-security.php. A wrong option is an error and never ignored: a typo could switch off more than you wanted.
+ * Only the IDs of the rules are not checked, because an application can have its own.
  *
  * @internal
  */
@@ -42,7 +43,8 @@ final readonly class Configuration
     {
         $options = self::map($options, 'php-security', self::OPTIONS);
 
-        $level = $options['level'] ?? 'observe';
+        // null is a mistake: it must not silently mean that nothing is blocked
+        $level = \array_key_exists('level', $options) ? $options['level'] : 'observe';
         $profile = SecurityProfile::level(\is_int($level) ? $level : self::text($level, 'level'))->forLaravel();
         $preview = $options['preview'] ?? null;
         if ($preview !== null && $preview !== '') {
@@ -62,12 +64,12 @@ final readonly class Configuration
         foreach (self::items($options['exclusions'] ?? [], 'exclusions') as $item) {
             $item = self::map($item, 'exclusions', ['field', 'rules', 'source', 'paths']);
             $exclusion = Exclusion::field(
-                self::text($item['field'] ?? null, 'exclusions: field'),
+                self::field($item['field'] ?? null),
                 self::texts($item['rules'] ?? [], 'exclusions: rules'),
                 isset($item['source']) ? self::source($item['source']) : null,
             );
             if (\array_key_exists('paths', $item)) {
-                $pathExclusions[] = [self::texts($item['paths'], 'exclusions: paths'), $exclusion];
+                $pathExclusions[] = [self::paths($item['paths'], 'exclusions: paths'), $exclusion];
             } else {
                 $profile = $profile->withExclusions($exclusion);
             }
@@ -80,7 +82,7 @@ final readonly class Configuration
 
         $this->profile = $profile;
         $this->pathExclusions = $pathExclusions;
-        $this->opaqueBodies = self::texts($options['opaque_bodies'] ?? [], 'opaque_bodies');
+        $this->opaqueBodies = self::paths($options['opaque_bodies'] ?? [], 'opaque_bodies');
         $this->logChannel = $channel === null || $channel === '' ? null : ($channel === false ? false : self::text($channel, 'log_channel'));
         $this->reportClientIp = \is_bool($reportClientIp) ? $reportClientIp : throw self::invalid('report_client_ip', 'true or false');
         $this->scanner = $address === null || $address === ''
@@ -148,6 +150,36 @@ final readonly class Configuration
     private static function texts(mixed $value, string $name): array
     {
         return \array_map(static fn (mixed $item): string => self::text($item, $name), self::items($value, $name));
+    }
+
+    /**
+     * @return list<non-empty-string>
+     */
+    private static function paths(mixed $value, string $name): array
+    {
+        $paths = self::texts($value, $name);
+        foreach ($paths as $path) {
+            // $request->is() would never match it
+            if ($path !== '/' && \str_starts_with($path, '/')) {
+                throw self::invalid($name, \sprintf('without a leading slash, not "%s"', $path));
+            }
+        }
+
+        return $paths;
+    }
+
+    /**
+     * @return non-empty-string
+     */
+    private static function field(mixed $value): string
+    {
+        $path = self::text($value, 'exclusions: field');
+        // "article.**.html" would exclude the whole article
+        if (\str_contains(\substr($path, 0, -1), '**.')) {
+            throw self::invalid('exclusions: field', \sprintf('a path with "**" only at the end, not "%s"', $path));
+        }
+
+        return $path;
     }
 
     /**

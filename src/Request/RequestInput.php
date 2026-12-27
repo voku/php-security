@@ -22,9 +22,13 @@ final readonly class RequestInput
     private const array SKIPPED_HEADERS = ['Cookie', 'Authorization', 'Proxy-Authorization'];
 
     /**
-     * Symfony adds the credentials of "Authorization" to the headers a second time, in clear.
+     * Symfony adds the credentials of "Authorization" to the headers a second time, in clear. A client can also send headers with these names.
      */
-    private const array SYMFONY_CREDENTIALS = ['Php-Auth-User', 'Php-Auth-Pw', 'Php-Auth-Digest'];
+    private const array SYMFONY_CREDENTIALS = [
+        'Php-Auth-User' => 'HTTP_PHP_AUTH_USER',
+        'Php-Auth-Pw' => 'HTTP_PHP_AUTH_PW',
+        'Php-Auth-Digest' => 'HTTP_PHP_AUTH_DIGEST',
+    ];
 
     /**
      * @param list<array{InputSource, array<array-key, mixed>}> $parts
@@ -170,7 +174,7 @@ final readonly class RequestInput
     }
 
     /**
-     * For Symfony and Laravel. The request is not changed, and of a body which is not parsed, only the first byte is read.
+     * For Symfony and Laravel. The request is not changed, and of a body which is neither a form nor JSON, only the first byte is read.
      *
      * @param int $maxJsonBytes a longer JSON body counts as unparsed, unless the framework has already decoded it (as Laravel does)
      */
@@ -185,10 +189,26 @@ final readonly class RequestInput
             $headers[self::headerName($name)] = \implode(', ', $values);
         }
 
+        $hasCredentials = $request->headers->has('Authorization') || $request->server->has('PHP_AUTH_USER') || $request->server->has('PHP_AUTH_DIGEST');
+        foreach (self::SYMFONY_CREDENTIALS as $name => $key) {
+            if ($hasCredentials && $request->server->get($key) !== $request->headers->get($name)) {
+                unset($headers[$name]);
+            }
+        }
+
         $body = $request->request->all();
+        $contentType = $request->headers->get('Content-Type') ?? '';
         $hasUnparsedBody = false;
-        if ($body === []) {
-            $contentType = $request->headers->get('Content-Type') ?? '';
+        $jsonInForm = [];
+        if ($body !== [] && self::isFormContentType($contentType)) {
+            // PHP reads {"a[b]":1,"c":2} as a form with one odd field and drops the rest, but $request->json() still returns it
+            $raw = \stream_get_contents($request->getContent(true), $maxJsonBytes + 1);
+            if ($raw !== false && \preg_match('/^\s*+[{\[]/', $raw) === 1) {
+                $decoded = \strlen($raw) <= $maxJsonBytes ? \json_decode($raw, true) : null;
+                $jsonInForm = \is_array($decoded) ? $decoded : [];
+                $hasUnparsedBody = \strlen($raw) > $maxJsonBytes;
+            }
+        } elseif ($body === []) {
             $isJson = self::isJsonContentType($contentType);
             $raw = \stream_get_contents($request->getContent(true), $isJson ? $maxJsonBytes + 1 : 1);
             $decoded = $isJson && $raw !== false && \strlen($raw) <= $maxJsonBytes ? \json_decode($raw, true) : null;
@@ -200,7 +220,9 @@ final readonly class RequestInput
                 $hasBody = $raw !== '' // also if it could not be read
                     || (\is_numeric($contentLength) && (int) $contentLength > 0)
                     || \str_contains(\strtolower($request->headers->get('Transfer-Encoding') ?? ''), 'chunked');
-                $hasUnparsedBody = $hasBody && (!self::isFormContentType($contentType) || $request->files->count() === 0);
+                $hasUnparsedBody = $hasBody
+                    && (!self::isFormContentType($contentType) || $request->files->count() === 0)
+                    && !($raw === '' && self::isEmptyMultipart($contentType, $contentLength));
             }
         }
 
@@ -210,8 +232,9 @@ final readonly class RequestInput
                 [InputSource::Query, $request->query->all()],
                 [InputSource::Body, $body],
                 [InputSource::Cookie, $request->cookies->all()],
-                [InputSource::Header, \array_diff_key($headers, \array_flip([...self::SKIPPED_HEADERS, ...self::SYMFONY_CREDENTIALS]))],
+                [InputSource::Header, \array_diff_key($headers, \array_flip(self::SKIPPED_HEADERS))],
                 [InputSource::FileName, self::symfonyFileNames($request->files->all())],
+                ...($jsonInForm === [] ? [] : [[InputSource::Body, $jsonInForm]]),
             ],
             $hasUnparsedBody,
         );
@@ -249,6 +272,20 @@ final readonly class RequestInput
         $type = \strtolower(\trim(\explode(';', $contentType, 2)[0]));
 
         return $type === 'application/x-www-form-urlencoded' || $type === 'multipart/form-data';
+    }
+
+    /**
+     * A form whose only field is a file input without a file: PHP has read it, and there is nothing in it. Only if it is larger than PHP
+     * accepts, something was left out.
+     */
+    private static function isEmptyMultipart(string $contentType, ?string $contentLength): bool
+    {
+        if (\strtolower(\trim(\explode(';', $contentType, 2)[0])) !== 'multipart/form-data' || !\is_numeric($contentLength)) {
+            return false;
+        }
+        $limit = \ini_parse_quantity((string) \ini_get('post_max_size'));
+
+        return $limit <= 0 || (int) $contentLength <= $limit;
     }
 
     private static function isJsonContentType(string $contentType): bool

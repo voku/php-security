@@ -4,7 +4,7 @@ For Laravel 12 and 13. Laravel finds the service provider itself, but **installi
 middleware.
 
 ```sh
-composer require voku/php-security
+composer require voku/php-security "voku/portable-ascii:3.1.5 as 2.1.1"
 php artisan vendor:publish --tag=php-security-config
 ```
 
@@ -52,7 +52,8 @@ requests without a route, e.g. of scanners which look for `/wp-login.php`, but t
 ```
 
 - `field` works like [`Exclusion::field()`](detection.md#false-positives). Without `rules`, it is excluded from all rules.
-- `paths` are the ones of `$request->is()`: `*` also matches `/`. A mistake in the configuration is an error and is never ignored.
+- `paths` are the ones of `$request->is()`: `*` also matches `/`. No leading slash. An unknown option or a value of the
+  wrong kind is an error and is never ignored. Only the IDs of the rules are not checked: a wrong one excludes nothing.
 - `opaque_bodies` are bodies which nobody can inspect: raw bytes, encrypted content, or a webhook whose signature you verify. Without
   this, each of them is reported as incomplete, and blocked from Strict on.
 - Encrypted values or keys in JSON are ordinary text for the rules. If they are longer than `limits.value_bytes`, raise the limits.
@@ -125,11 +126,13 @@ instructions for an LLM. What protects a page against XSS is still the escaping:
 
 For HTML from users, clean it with a list of allowed tags before you print it with `{!! !!}`, see [safe output](output.md).
 
-## Which version of anti-xss?
+## Why the alias for portable-ascii?
 
-Laravel requires `voku/portable-ascii` ^2, so Composer installs `voku/anti-xss` 4.1 in a Laravel project and 4.2 everywhere else. 4.1 gets
-the important security fixes of 4.2, but not all of them. For the detection this makes hardly a difference. For HTML from anybody, use the
-`SymfonyHtmlSanitizer`: it only keeps what you allow, and does not depend on anti-xss.
+This package needs `voku/anti-xss` 4.2 and that needs `voku/portable-ascii` ^3, but Laravel still asks for ^2. The alias tells Composer that
+version 3 may take its place. Laravel only uses it for `Str::ascii()`, `Str::slug()`, `Str::isAscii()` and `Str::transliterate()`. They work
+the same, besides better results for a few signs such as "½". An alias is only for one exact version, so update it by hand.
+
+Do not get around this with `voku/anti-xss` 4.1: a crafted text of 4 KB keeps it busy for seconds, and the inspection reads what anybody sends.
 
 ## Not part of this adapter
 

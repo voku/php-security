@@ -109,6 +109,14 @@ final class RulesTest extends LaravelTestCase
         yield 'nul byte' => ["a\0b", $invisible];
         yield 'text in the other direction' => ["photo\u{202E}gpj.exe", $invisible];
         yield 'hidden instructions' => ["Hi\u{E0049}\u{E0067}", $invisible];
+        yield 'emoji of several signs' => ['❤️‍🔥 👩🏽‍🚒 1️⃣ 🏳️‍🌈', null];
+        yield 'persian and hindi with joiners' => ["می\u{200C}خواهم क्\u{200D}ष", null];
+        yield 'variant of a kanji' => ["葛\u{E0100}城", null];
+        yield 'instructions in variation selectors' => ["Mira\u{E0159}\u{E0157}\u{E015E}", $invisible];
+        yield 'one variation selector after a letter' => ["Mi\u{E0159}ra", $invisible];
+        yield 'instructions in joiners' => ["Mira\u{200D}\u{200C}\u{200C}\u{200D}", $invisible];
+        yield 'instructions in alternating joiners' => ["Mira\u{FE0F}\u{200D}\u{FE0E}\u{200D}", $invisible];
+        yield 'only a filler' => ["\u{3164}", $invisible];
         yield 'line break' => ["a\nb", $line];
         yield 'line separator' => ["a\u{2028}b", $line];
         yield 'tab' => ["a\tb", $line];

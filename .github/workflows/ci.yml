@@ -44,7 +44,7 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
           tools: composer:v2
-      # a project of its own: Laravel and anti-xss 4.2 cannot be installed together
+      # a project of its own: only a root package can use an alias for voku/portable-ascii
       - run: composer update --working-dir=tests-laravel --no-interaction --prefer-dist --with "laravel/framework:^${{ matrix.laravel }}"
       - run: composer --working-dir=tests-laravel ci
 

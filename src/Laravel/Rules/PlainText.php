@@ -17,6 +17,13 @@ use voku\PhpSecurity\Sanitization\InvisibleCharacterSanitizer;
 final readonly class PlainText implements ValidationRule
 {
     /**
+     * What the sanitizer keeps, because some scripts and emoji need it, but in a place where nobody does: several in a row, which can encode a
+     * hidden text, the second set of variation selectors after anything but a Han character, and fillers which look like nothing.
+     */
+    private const string MISUSED = '/[\x{200C}\x{200D}]{2}|[\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]{2}|(?:[\x{FE00}-\x{FE0F}][\x{200C}\x{200D}]){2}'
+        . '|(?<!\p{Han})[\x{E0100}-\x{E01EF}]|[\x{034F}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{3164}\x{FFA0}]/u';
+
+    /**
      * @param bool $multiline allow line breaks and tabs
      * @param bool $markup    allow "<" in front of a letter, "/", "!" or "?", e.g. where people write about code
      */
@@ -44,7 +51,8 @@ final readonly class PlainText implements ValidationRule
             !\is_string($value), !Pattern::isValidUtf8($value) => 'text',
             // before the invisible characters: "\v" and "\f" are line breaks, too
             !$this->multiline && Pattern::matches('/\R|\t/u', $value) => 'single_line',
-            (new InvisibleCharacterSanitizer())->sanitize($value)->wasModified => 'invisible',
+            (new InvisibleCharacterSanitizer())->sanitize($value)->wasModified,
+            Pattern::matches(self::MISUSED, $value) => 'invisible',
             // only then a browser starts to read a tag: "1 < 2" and "<3" are text
             !$this->markup && Pattern::matches('~<[a-z/!?]~i', $value) => 'markup',
             default => null,

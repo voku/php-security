@@ -125,6 +125,19 @@ final class InspectRequestTest extends LaravelTestCase
         yield 'content type' => ['header.Content-Type', '/articles/1', [], ['CONTENT_TYPE' => 'text/plain; x=' . self::ATTACK]];
     }
 
+    /**
+     * INFO: with anti-xss 4.1, which Composer installs in Laravel without the alias, each of these takes seconds.
+     */
+    public function testCraftedInputDoesNotKeepTheInspectionBusy(): void
+    {
+        $this->configure(['level' => 'strict']);
+        foreach (['data: ', '</style=', 'style=<%', '<onclick=', '%3Cstyle=', 'xlink:href=</'] as $part) {
+            $start = \hrtime(true);
+            $this->post('/articles/1', ['title' => \str_repeat($part, \intdiv(30_000, \strlen($part)))]);
+            self::assertLessThan(1000, (\hrtime(true) - $start) / 1e6, $part);
+        }
+    }
+
     public function testNamesOfUploadedFilesAreInspected(): void
     {
         $this->configure(['level' => 'strict']);
@@ -291,6 +304,7 @@ final class InspectRequestTest extends LaravelTestCase
     public static function provideMistakes(): iterable
     {
         yield 'level' => [['level' => 'hard'], 'Unknown security level "hard"'];
+        yield 'level without a value' => [['level' => null], '"level" must be a text'];
         yield 'level as boolean' => [['level' => true], '"level" must be a text'];
         yield 'unknown option' => [['exclusion' => []], 'not "exclusion"'];
         // without the check, this would exclude every rule
@@ -300,6 +314,11 @@ final class InspectRequestTest extends LaravelTestCase
         yield 'exclusions without a list' => [['exclusions' => ['field' => 'html']], '"exclusions" must be a list'];
         yield 'source' => [['exclusions' => [['field' => 'html', 'source' => 'post']]], 'must be one of query, body'];
         yield 'paths' => [['exclusions' => [['field' => 'html', 'paths' => 'admin']]], '"exclusions: paths" must be a list'];
+        yield 'path with a leading slash' => [['exclusions' => [['field' => 'html', 'paths' => ['/admin/*']]]], 'without a leading slash, not "/admin/*"'];
+        yield 'opaque body with a leading slash' => [['opaque_bodies' => ['/webhook']], 'without a leading slash, not "/webhook"'];
+        // both would exclude everything below "article" or everything at all
+        yield 'everything below in the middle' => [['exclusions' => [['field' => 'article.**.html']]], '"**" only at the end'];
+        yield 'everything below at the start' => [['exclusions' => [['field' => '**.html']]], '"**" only at the end'];
         yield 'opaque bodies' => [['opaque_bodies' => 'webhook'], '"opaque_bodies" must be a list'];
         yield 'limit' => [['limits' => ['depth' => 0]], '"limits.depth" must be a positive number'];
         yield 'client ip' => [['report_client_ip' => 'yes'], '"report_client_ip" must be true or false'];
