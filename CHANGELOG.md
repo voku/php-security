@@ -10,6 +10,7 @@
 - Security: JSON whose content type says that it is a form is inspected completely. PHP reads only a part of such a body as a form, so
   `fromGlobals()`, `fromGlobalsWithJsonFallback()` and `fromPsr7()` missed the rest, but an application which decodes the body itself gets all of it.
   A list was only reported as "not inspected". `fromPsr7()` can do this only if the body can be read again
+- Fix: `fromGlobalsWithJsonFallback()` inspects JSON which is only a text, a number or `null`, and no longer reports it as "not inspected"
 
 ## 0.4.0
 

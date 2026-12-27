@@ -122,10 +122,8 @@ final readonly class RequestInput
 
         $rawBody ??= self::readInput($maxJsonBytes);
         if ($rawBody !== null && $rawBody !== '' && \strlen($rawBody) <= $maxJsonBytes && \json_validate($rawBody)) {
-            $decoded = \json_decode($rawBody, true);
-            if (\is_array($decoded)) {
-                return self::fromGlobals($decoded);
-            }
+            // also a single value like "text" or null, which is valid JSON
+            return self::fromGlobals((array) \json_decode($rawBody, true));
         }
 
         $input = self::fromGlobals();
@@ -265,7 +263,8 @@ final readonly class RequestInput
      */
     private static function jsonInForm(?string $raw, int $maxJsonBytes): array
     {
-        if ($raw === null || \preg_match('/^\s*+[{\[]/', $raw) !== 1) {
+        // '' = only spaces in the part which was read, but there can be JSON behind it
+        if ($raw === null || !\in_array($raw[\strspn($raw, " \t\n\r\v\f")] ?? '', ['{', '[', ''], true)) {
             return [[], false];
         }
         if (\strlen($raw) > $maxJsonBytes) {

@@ -52,6 +52,7 @@ requests without a route, e.g. of scanners which look for `/wp-login.php`, but t
 ```
 
 - `field` works like [`Exclusion::field()`](detection.md#false-positives). Without `rules`, it is excluded from all rules.
+  `**` alone would switch off everything, so it needs `rules`, a `source` or `paths`.
 - `paths` are the ones of `$request->is()`: `*` also matches `/`. No leading slash. An unknown option or a value of the
   wrong kind is an error and is never ignored. Only the IDs of the rules are not checked: a wrong one excludes nothing.
 - `opaque_bodies` are bodies which nobody can inspect: raw bytes, encrypted content, or a webhook whose signature you verify. Without

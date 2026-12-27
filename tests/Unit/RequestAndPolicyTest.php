@@ -10,6 +10,7 @@ use Nyholm\Psr7\Stream;
 use Nyholm\Psr7\UploadedFile;
 use PHPUnit\Framework\Attributes\BackupGlobals;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -333,6 +334,51 @@ final class RequestAndPolicyTest extends TestCase
     {
         yield 'object' => ['{"x[y]":1,"q":"1 or 1=1"}'];
         yield 'list' => [' [{"x[y]":1,"q":"1 or 1=1"}]'];
+    }
+
+    /**
+     * The JSON starts behind the part of the body which is read: with only spaces there, nobody can know what follows.
+     */
+    #[BackupGlobals(true)]
+    public function testSpacesDoNotHideJsonWhichSaysItIsAForm(): void
+    {
+        $_GET = $_COOKIE = $_FILES = [];
+        $_SERVER = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/', 'CONTENT_TYPE' => 'application/x-www-form-urlencoded'];
+
+        foreach ([524_287, 524_288, 524_289, 600_000] as $spaces) {
+            $body = \str_repeat(' ', $spaces) . '{"x[y]":1,"q":"1 or 1=1"}';
+            \parse_str($body, $form);
+            $_POST = $form;
+            self::assertNotSame([], $form);
+
+            $psr7 = (new ServerRequest('POST', '/', ['Content-Type' => $_SERVER['CONTENT_TYPE']], $body))->withParsedBody($form);
+            $symfony = new Request([], $form, [], [], [], $_SERVER, $body);
+            foreach ([RequestInput::fromGlobalsWithJsonFallback($body), RequestInput::fromPsr7($psr7), RequestInput::fromHttpFoundation($symfony)] as $input) {
+                self::assertTrue($input->hasUnparsedBody, $spaces . ' spaces');
+            }
+        }
+
+        // a few spaces are only an empty form
+        $_POST = ['a' => 'b'];
+        self::assertFalse(RequestInput::fromGlobalsWithJsonFallback(' ', 1)->hasUnparsedBody);
+    }
+
+    /**
+     * @param list<mixed> $expected
+     */
+    #[TestWith(['null', []])]
+    #[TestWith(['5', [5]])]
+    #[TestWith(['"1 or 1=1"', ['1 or 1=1']])]
+    #[TestWith([' [] ', []])]
+    #[BackupGlobals(true)]
+    public function testASingleJsonValueIsInspected(string $body, array $expected): void
+    {
+        $_GET = $_POST = $_COOKIE = $_FILES = [];
+        $_SERVER = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/', 'CONTENT_TYPE' => 'application/json', 'CONTENT_LENGTH' => (string) \strlen($body)];
+
+        $input = RequestInput::fromGlobalsWithJsonFallback($body);
+        self::assertFalse($input->hasUnparsedBody);
+        self::assertContains([InputSource::Body, $expected], $input->parts);
     }
 
     #[BackupGlobals(true)]

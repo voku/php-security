@@ -16,6 +16,7 @@ use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use voku\PhpSecurity\Detection\Confidence;
 use voku\PhpSecurity\Detection\InputSource;
 use voku\PhpSecurity\Detection\Rule;
@@ -285,6 +286,20 @@ final class InspectRequestTest extends LaravelTestCase
     }
 
     /**
+     * @param array<string, mixed> $only
+     */
+    #[TestWith([['rules' => ['XSS-001']]])]
+    #[TestWith([['source' => 'cookie']])]
+    #[TestWith([['paths' => ['admin/*']]])]
+    public function testEverythingCanBeExcludedFromAPart(array $only): void
+    {
+        $this->configure(['exclusions' => [['field' => '**'] + $only]]);
+
+        $this->get('/articles/1?q=' . \urlencode('1 UNION SELECT password FROM users'))->assertOk();
+        self::assertNotSame([], $this->locations());
+    }
+
+    /**
      * @param array<string, mixed> $options
      */
     #[DataProvider('provideMistakes')]
@@ -322,6 +337,12 @@ final class InspectRequestTest extends LaravelTestCase
         yield 'everything below in the middle' => [['exclusions' => [['field' => 'article.**.html']]], '"**" only at the end'];
         yield 'everything below, but with a dot at the end' => [['exclusions' => [['field' => 'article.**.']]], '"**" only at the end'];
         yield 'everything below at the start' => [['exclusions' => [['field' => '**.html']]], '"**" only at the end'];
+        yield 'everything at all' => [['exclusions' => [['field' => '**']]], '"**" only together with'];
+        yield 'everything at all, with an empty list of rules' => [['exclusions' => [['field' => '**', 'rules' => []]]], '"**" only together with'];
+        // these would exclude nothing
+        yield 'two dots' => [['exclusions' => [['field' => 'items..code']]], 'without empty parts, not "items..code"'];
+        yield 'dot at the start' => [['exclusions' => [['field' => '.items']]], 'without empty parts, not ".items"'];
+        yield 'dot at the end' => [['exclusions' => [['field' => 'items.']]], 'without empty parts, not "items."'];
         yield 'opaque bodies' => [['opaque_bodies' => 'webhook'], '"opaque_bodies" must be a list'];
         yield 'limit' => [['limits' => ['depth' => 0]], '"limits.depth" must be a positive number'];
         yield 'client ip' => [['report_client_ip' => 'yes'], '"report_client_ip" must be true or false'];

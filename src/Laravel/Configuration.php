@@ -63,10 +63,16 @@ final readonly class Configuration
         $pathExclusions = [];
         foreach (self::items($options['exclusions'] ?? [], 'exclusions') as $item) {
             $item = self::map($item, 'exclusions', ['field', 'rules', 'source', 'paths']);
+            $field = self::field($item['field'] ?? null);
             // null is a mistake here too: it must not silently exclude every rule or every source
+            $rules = \array_key_exists('rules', $item) ? self::texts($item['rules'], 'exclusions: rules') : [];
+            if ($field === '**' && $rules === [] && !isset($item['source']) && !isset($item['paths'])) {
+                // nothing would be inspected anymore
+                throw self::invalid('exclusions: field', 'a path, or "**" only together with "rules", "source" or "paths"');
+            }
             $exclusion = Exclusion::field(
-                self::field($item['field'] ?? null),
-                \array_key_exists('rules', $item) ? self::texts($item['rules'], 'exclusions: rules') : [],
+                $field,
+                $rules,
                 \array_key_exists('source', $item) ? self::source($item['source']) : null,
             );
             if (\array_key_exists('paths', $item)) {
@@ -175,9 +181,14 @@ final readonly class Configuration
     private static function field(mixed $value): string
     {
         $path = self::text($value, 'exclusions: field');
+        $parts = \explode('.', $path);
         // "article.**.html" would exclude the whole article
-        if (\in_array('**', \array_slice(\explode('.', $path), 0, -1), true)) {
+        if (\in_array('**', \array_slice($parts, 0, -1), true)) {
             throw self::invalid('exclusions: field', \sprintf('a path with "**" only at the end, not "%s"', $path));
+        }
+        // "items..html" would exclude nothing
+        if (\in_array('', $parts, true)) {
+            throw self::invalid('exclusions: field', \sprintf('a path without empty parts, not "%s"', $path));
         }
 
         return $path;
