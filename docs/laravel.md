@@ -32,6 +32,12 @@ PHP_SECURITY_LEVEL=standard
 PHP_SECURITY_PREVIEW=strict
 ```
 
+Do your routes have a rate limit (`throttle`)? Then let it count first, so that nobody can keep the inspection busy:
+
+```php
+$middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: InspectRequest::class);
+```
+
 `php artisan php-security:check` lists the routes which are not inspected. As global middleware (`$middleware->append()`) it also sees
 requests without a route, e.g. of scanners which look for `/wp-login.php`, but then the reports do not say which route a request was for.
 
