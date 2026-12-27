@@ -15,6 +15,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\StreamInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use Symfony\Component\HttpFoundation\Request;
 use voku\PhpSecurity\Detection\Exclusion;
 use voku\PhpSecurity\Detection\IncompleteReason;
 use voku\PhpSecurity\Detection\InputSource;
@@ -345,6 +346,20 @@ final class RequestAndPolicyTest extends TestCase
         foreach ([RequestInput::fromGlobalsWithJsonFallback('a={"b":1}', 3), RequestInput::fromPsr7($psr7->withParsedBody($_POST))] as $input) {
             self::assertFalse($input->hasUnparsedBody);
             self::assertCount(1, \array_filter($input->parts, static fn (array $part): bool => $part[0] === InputSource::Body));
+        }
+    }
+
+    public function testJsonWhichTheApplicationHasDecodedItselfIsInspectedOnce(): void
+    {
+        $json = '{"x[y]":1,"q":"1 or 1=1"}';
+        $form = ['Content-Type' => 'application/x-www-form-urlencoded'];
+        $body = ['x[y]' => 1, 'q' => '1 or 1=1'];
+        $symfony = Request::create('/', 'POST', server: ['CONTENT_TYPE' => $form['Content-Type']], content: $json);
+        $symfony->request->replace($body);
+
+        foreach ([RequestInput::fromPsr7((new ServerRequest('POST', '/', $form, $json))->withParsedBody($body)), RequestInput::fromHttpFoundation($symfony)] as $input) {
+            self::assertFalse($input->hasUnparsedBody);
+            self::assertSame([[InputSource::Body, $body]], \array_values(\array_filter($input->parts, static fn (array $part): bool => $part[0] === InputSource::Body)));
         }
     }
 

@@ -144,6 +144,10 @@ final readonly class RequestInput
         [$jsonInForm, $isTooLong] = !\is_object($parsedBody) && self::isFormContentType($request->getHeaderLine('Content-Type'))
             ? self::jsonInForm(self::readStart($request->getBody(), self::MAX_JSON_BYTES + 1), self::MAX_JSON_BYTES)
             : [[], false];
+        if ($jsonInForm === $parsedBody) {
+            // the application has already decoded it: twice would need twice of the limits
+            $jsonInForm = [];
+        }
 
         // Without a parser for the content type, it depends on the PSR-7 library if this is null or an empty array.
         // (but a form which only has files is parsed)
@@ -207,6 +211,9 @@ final readonly class RequestInput
         [$jsonInForm, $hasUnparsedBody] = self::isFormContentType($contentType)
             ? self::jsonInForm((string) \stream_get_contents($request->getContent(true), $maxJsonBytes + 1), $maxJsonBytes)
             : [[], false];
+        if ($jsonInForm === $body) {
+            $jsonInForm = [];
+        }
         if ($body === [] && $jsonInForm === [] && !$hasUnparsedBody) {
             $isJson = self::isJsonContentType($contentType);
             $raw = \stream_get_contents($request->getContent(true), $isJson ? $maxJsonBytes + 1 : 1);
