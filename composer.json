@@ -33,7 +33,7 @@
         "psr/http-server-middleware": "^1.0",
         "symfony/html-sanitizer": "^7.4 || ^8.0",
         "symfony/http-foundation": "^7.4 || ^8.0",
-        "voku/agent-loop": "^0.25.0",
+        "voku/agent-loop": "^0.29.11",
         "voku/simple_html_dom": "^5.1.9"
     },
     "suggest": {
